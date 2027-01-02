@@ -1,0 +1,285 @@
+{
+  "meta": {
+    "name": "Svenska",
+    "english_name": "Swedish",
+    "lowercase_language_names": true
+  },
+  "app": {
+    "title": "PixelRoomDesign – AI Document Assistant",
+    "language": "Språk"
+  },
+  "start": {
+    "title": "Hej!",
+    "subtitle": "Vad vill du göra idag?",
+    "formats": "{formats} · högst {size} MB"
+  },
+  "upload": {
+    "choose": "Välj dokument",
+    "drop": "eller dra dokumentet hit.",
+    "replace": "Välj ett annat dokument",
+    "replace_drop": "eller dra ett nytt dokument hit.",
+    "reading": "Läser dokumentet",
+    "rejected": "Filen kan inte användas. Välj ett annat dokument.",
+    "rejected_suffix": " kan inte användas"
+  },
+  "long_document": {
+    "title": "Långt dokument",
+    "text": "Dokumentet innehåller ovanligt mycket text och kan ta längre tid att analysera.",
+    "continue": "Fortsätt ändå",
+    "cancel": "Avbryt"
+  },
+  "privacy": {
+    "title": "**🔒 Privacy & Security**",
+    "text": [
+      "- **Sparas inte permanent.** Appen behåller inget arkiv över dina dokument.",
+      "- **Behandlas tillfälligt.** Dokumentet hanteras tillfälligt på appens server medan du använder appen.",
+      "- **Skickas bara för AI-analys.** När du väljer en åtgärd skickas dokumentets text till Anthropic, som driver AI-tjänsten.",
+      "  Där raderas den normalt inom 30 dagar.",
+      "- **Tränar inte AI:n.** Enligt Anthropics villkor används text från appar som den här som standard inte till att träna",
+      "  deras modeller.",
+      "- **Rensas efteråt.** När du väljer ”Ny analys” tas dokumentet och resultatet bort från din session. När du lämnar appen",
+      "  avslutas sessionen. Den uppladdade filen rensas sedan automatiskt från serverns tillfälliga minne, vilket kan dröja en stund."
+    ]
+  },
+  "beta": {
+    "thanks": "Tack för att du hjälper oss att testa AI Document Assistant.",
+    "invitation": "Om du upptäcker ett fel eller har ett förbättringsförslag uppskattar vi din återkoppling.",
+    "button": "💬 Skicka feedback",
+    "email": [
+      "Appversion: {version}",
+      "Språk: ",
+      "",
+      "Problembeskrivning:",
+      "",
+      "",
+      "Steg för att återskapa problemet:",
+      "1. ",
+      "2. ",
+      "3. ",
+      "",
+      "Förväntat resultat:",
+      "",
+      "",
+      "Faktiskt resultat:",
+      "",
+      "",
+      "Bifoga gärna en skärmdump om det hjälper.",
+      ""
+    ]
+  },
+  "steps": {
+    "choose": "Välj dokument",
+    "uploaded": "Uppladdat",
+    "action": "Välj åtgärd",
+    "result": "Resultat"
+  },
+  "document": {
+    "title": "Dokument uppladdat",
+    "continue": "Fortsätt",
+    "one_page": "1 sida",
+    "pages": "{count} sidor",
+    "TXT": "Textfil",
+    "DOCX": "Word-dokument",
+    "PDF": "PDF-dokument",
+    "other": "Dokument"
+  },
+  "actions": {
+    "title": "Vad vill du göra med dokumentet?",
+    "summary": {
+      "title": "Sammanfatta",
+      "text": "Få en snabb och tydlig sammanfattning.",
+      "result": "Sammanfattning",
+      "card": "Sammanfattning",
+      "intro": "Här är en kort och tydlig sammanfattning av dokumentet."
+    },
+    "explain": {
+      "title": "Förklara",
+      "text": "Få en enkel och lättförståelig förklaring.",
+      "result": "Förklaring",
+      "card": "Förklaring",
+      "intro": "Här är dokumentet förklarat på ett enkelt sätt."
+    },
+    "translate": {
+      "title": "Översätt",
+      "text": "Översätt dokumentet till ett annat språk.",
+      "result": "Översättning",
+      "card": "Översatt dokument",
+      "intro": "Dokumentet är översatt till {detail}."
+    },
+    "ask": {
+      "title": "Fråga",
+      "text": "Ställ egna frågor om dokumentet.",
+      "result": "Svar",
+      "card": "Svar",
+      "intro": "{detail}"
+    }
+  },
+  "translate_dialog": {
+    "title": "Översätt",
+    "label": "Översätt till",
+    "placeholder": "Välj språk",
+    "submit": "Översätt",
+    "missing": "Välj ett språk först."
+  },
+  "question_dialog": {
+    "title": "Fråga dokumentet",
+    "label": "Din fråga",
+    "placeholder": "Till exempel: När måste jag svara?",
+    "submit": "Fråga",
+    "missing": "Skriv en fråga först.",
+    "one_character_left": "1 tecken kvar",
+    "characters_left": "{count} tecken kvar"
+  },
+  "result": {
+    "working": "Arbetar med dokumentet. Det kan ta en minut.",
+    "retry": "Försök igen",
+    "back": "Tillbaka",
+    "new_analysis": "Ny analys",
+    "copy": "Kopiera",
+    "copied": "Kopierat",
+    "copy_failed": "Använd Spara",
+    "save": "Spara",
+    "share": "Dela"
+  },
+  "sections": {
+    "summary": "Sammanfattning",
+    "key_points": "Viktiga punkter",
+    "recommendations": "Rekommendationer",
+    "next_steps": "Nästa steg",
+    "explanation": "Förklaring",
+    "concepts": "Begrepp",
+    "reason": "Orsak",
+    "examples": "Exempel",
+    "answer": "Svar",
+    "motivation": "Motivering"
+  },
+  "errors": {
+    "document": {
+      "password": "Dokumentet är lösenordsskyddat. Ta bort lösenordet och försök igen.",
+      "too_large": "Filen är för stor. Den får vara högst {size} MB.",
+      "no_text": "Dokumentet saknar läsbar text. Det kan vara en inskannad bild.",
+      "empty": "Filen är tom. Välj ett annat dokument.",
+      "unsupported": "Filtypen stöds inte. Välj ett annat dokument.",
+      "unreadable": "Dokumentet kunde inte läsas. Kontrollera filen eller välj ett annat dokument."
+    },
+    "ai": {
+      "no_key": "AI-tjänsten är inte inställd ännu. Lägg till ANTHROPIC_API_KEY i appens inställningar och försök igen.",
+      "key_rejected": "AI-tjänsten godkände inte API-nyckeln. Kontrollera nyckeln i appens inställningar.",
+      "busy": "AI-tjänsten är upptagen just nu. Vänta en minut och försök igen.",
+      "unreachable": "Det gick inte att nå AI-tjänsten. Kontrollera internetanslutningen och försök igen.",
+      "failed": "AI-tjänsten kunde inte slutföra analysen. Försök igen om en stund.",
+      "incomplete": "Svaret från AI-tjänsten blev ofullständigt. Försök igen.",
+      "cut_off": "Svaret från AI-tjänsten blev ofullständigt. Försök igen eller använd ett kortare dokument.",
+      "refused": "AI-tjänsten kunde inte hjälpa till med det här dokumentet. Prova en annan åtgärd eller ett annat dokument.",
+      "unexpected": "Något gick fel när dokumentet skulle analyseras. Försök igen.",
+      "too_many_tokens": "Dokumentet innehåller för mycket text för AI-tjänsten. Dela upp det och ladda upp en del i taget."
+    }
+  },
+  "streamlit": {
+    "file_type": "Filtypen stöds inte.",
+    "file_size": "Filen är för stor.",
+    "options": "{count} alternativ.",
+    "remove": "Ta bort",
+    "labels": {
+      "Close": "Stäng",
+      "Dismiss": "Stäng",
+      "Open": "Öppna",
+      "Clear value": "Rensa",
+      "Clear": "Rensa",
+      "No results": "Inga träffar",
+      "Add files": "Välj fil",
+      "file upload": "Välj dokument",
+      "Upload": "Välj dokument",
+      "Browse files": "Välj dokument",
+      "Connection error": "Anslutningen bröts",
+      "Loading...": "Laddar …",
+      "Error": "Fel",
+      "Drag and drop a file here": "Släpp filen här",
+      "Skip to main content": "Hoppa till innehållet"
+    }
+  },
+  "language_names": {
+    "af": "Afrikaans",
+    "sq": "Albanska",
+    "am": "Amhariska",
+    "ar": "Arabiska",
+    "hy": "Armeniska",
+    "az": "Azerbajdzjanska",
+    "bn": "Bengali",
+    "bs": "Bosniska",
+    "bg": "Bulgariska",
+    "ca": "Katalanska",
+    "zh": "Kinesiska",
+    "hr": "Kroatiska",
+    "cs": "Tjeckiska",
+    "da": "Danska",
+    "prs": "Dari",
+    "nl": "Nederländska",
+    "en": "Engelska",
+    "et": "Estniska",
+    "fi": "Finska",
+    "fr": "Franska",
+    "ka": "Georgiska",
+    "de": "Tyska",
+    "el": "Grekiska",
+    "gu": "Gujarati",
+    "he": "Hebreiska",
+    "hi": "Hindi",
+    "hu": "Ungerska",
+    "is": "Isländska",
+    "id": "Indonesiska",
+    "ga": "Iriska",
+    "it": "Italienska",
+    "ja": "Japanska",
+    "kn": "Kannada",
+    "ko": "Koreanska",
+    "ku": "Kurdiska",
+    "lv": "Lettiska",
+    "lt": "Litauiska",
+    "mk": "Makedonska",
+    "ms": "Malajiska",
+    "ml": "Malayalam",
+    "mr": "Marathi",
+    "ne": "Nepali",
+    "no": "Norska",
+    "ps": "Pashto",
+    "fa": "Persiska",
+    "pl": "Polska",
+    "pt": "Portugisiska",
+    "pa": "Punjabi",
+    "ro": "Rumänska",
+    "ru": "Ryska",
+    "sr": "Serbiska",
+    "sk": "Slovakiska",
+    "sl": "Slovenska",
+    "so": "Somaliska",
+    "es": "Spanska",
+    "sw": "Swahili",
+    "sv": "Svenska",
+    "tl": "Tagalog",
+    "ta": "Tamil",
+    "te": "Telugu",
+    "th": "Thailändska",
+    "ti": "Tigrinja",
+    "tr": "Turkiska",
+    "uk": "Ukrainska",
+    "ur": "Urdu",
+    "vi": "Vietnamesiska"
+  },
+  "language_details": {
+    "simplified": "förenklad",
+    "traditional": "traditionell",
+    "brazil": "Brasilien",
+    "brazilian": "Brasilien",
+    "portugal": "Portugal",
+    "british": "brittisk",
+    "uk": "brittisk",
+    "american": "amerikansk",
+    "us": "amerikansk",
+    "bokmål": "bokmål",
+    "nynorsk": "nynorsk",
+    "sorani": "sorani",
+    "kurmanji": "kurmanji",
+    "farsi": "farsi"
+  }
+}

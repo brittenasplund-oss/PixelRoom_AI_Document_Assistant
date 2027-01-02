@@ -13,6 +13,7 @@ Assets/             Bilder, ikoner och grafik
 assistant/          Applikationens Python-moduler
 Design/             UI-design och designresurser
 Documentation/      All projektdokumentation
+languages/          Appens texter, en fil per språk
 static/             CSS, bilder och statiska filer
 tests/              Tester
 Versions/           Versionshantering

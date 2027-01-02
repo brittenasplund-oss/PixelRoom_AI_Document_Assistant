@@ -4,7 +4,7 @@ import pytest
 from docx import Document as new_docx
 from pypdf import PdfWriter
 
-from assistant.documents import MAX_CHARACTERS, UNKNOWN, DocumentError, format_size, load_document
+from assistant.documents import LONG_DOCUMENT, UNKNOWN, DocumentError, format_size, load_document
 
 SWEDISH = "Hyresavtalet gäller tills vidare och hyran betalas i förskott varje månad. " * 3
 
@@ -41,19 +41,26 @@ def test_word_file_keeps_tables():
 @pytest.mark.parametrize(
     ("name", "data", "message"),
     [
-        ("a.jpg", b"x", "not supported"),
+        ("a.jpg", b"x", "unsupported"),
         ("a.txt", b"", "empty"),
-        ("a.txt", b"  \n", "No text"),
-        ("a.docx", b"not a zip", "could not be opened"),
-        ("a.pdf", pdf_bytes(), "No text"),
+        ("a.txt", b"  \n", "no_text"),
+        ("a.docx", b"not a zip", "unreadable"),
+        ("a.pdf", pdf_bytes(), "no_text"),
         ("a.pdf", pdf_bytes("secret"), "password"),
-        ("a.txt", b"a" * (MAX_CHARACTERS + 1), "too long"),
     ],
 )
-def test_unusable_files_get_a_clear_message(name, data, message):
+def test_unusable_files_give_the_name_of_a_message(name, data, message):
     with pytest.raises(DocumentError, match=message):
         load_document(name, data)
 
 
 def test_format_size():
     assert [format_size(size) for size in (12, 2048, 3 * 1024 * 1024)] == ["12 bytes", "2 KB", "3.0 MB"]
+
+
+@pytest.mark.parametrize(("length", "decision"), [(LONG_DOCUMENT, "ACCEPTED"), (LONG_DOCUMENT + 1, "ASKS")])
+def test_the_length_is_logged_without_the_text(caplog, length, decision):
+    data = ("hemligt " * length)[:length - 1].encode() + b"x"
+    assert load_document("Avtal.txt", data).is_long == (length > LONG_DOCUMENT)
+    assert f"characters={length} " in caplog.text and f"decision={decision}" in caplog.text
+    assert "hemligt" not in caplog.text and "Avtal" not in caplog.text

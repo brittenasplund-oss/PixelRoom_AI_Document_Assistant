@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import anthropic
 import pytest
 
 from assistant import ai
@@ -75,7 +76,7 @@ def test_cut_off_responses_are_not_shown(messages, reason):
 
 def test_missing_key_gives_a_clear_message(monkeypatch):
     monkeypatch.setattr(ai, "_setting", lambda name: "")
-    with pytest.raises(ai.AIError, match="inte inställd"):
+    with pytest.raises(ai.AIError, match="no_key"):
         ai.run_request(DOCUMENT, ai.Request("Summarize"))
 
 
@@ -84,3 +85,29 @@ def test_split_text_loses_no_words():
     chunks = ai.split_text(text, 200)
     assert max(map(len, chunks)) <= 200
     assert " ".join(chunks).split() == text.split()
+
+
+def test_responses_follow_the_language_of_the_app(messages):
+    response = ai.run_request(DOCUMENT, ai.Request("Explain", language="English"))
+    assert [title for _, title, _ in response_sections(response)] == ["Explanation", "Terms", "Reason", "Examples"]
+    assert "entirely in English" in messages.calls[0]["messages"][0]["content"]
+
+
+@pytest.mark.parametrize(
+    ("status", "message", "code"),
+    [
+        (400, "prompt is too long: 250000 tokens > 200000 maximum", "too_many_tokens"),
+        (413, "Request too large", "too_many_tokens"),
+        (400, "Something else", "failed"),
+    ],
+)
+def test_too_many_tokens_has_its_own_message(messages, monkeypatch, status, message, code):
+    reply = SimpleNamespace(status_code=status, request=None, headers={})
+    error = anthropic.APIStatusError(message, response=reply, body=None)
+
+    def refuse(**call):
+        raise error
+
+    monkeypatch.setattr(messages, "parse", refuse)
+    with pytest.raises(ai.AIError, match=code):
+        ai.run_request(DOCUMENT, ai.Request("Summarize"))

@@ -4,89 +4,37 @@ from html import escape
 
 import streamlit as st
 
-from assistant.ai import APP_LANGUAGE, Response
+from assistant.ai import Response
 from assistant.documents import Document
+from assistant.i18n import section_title
 from assistant.theme import ASSETS, data_uri
 
-SECTIONS = ("summary", "key_points", "important_notes", "recommendations", "next_steps")
-
-# The titles of SECTIONS, and last the title of a translation. One row for each language in TARGET_LANGUAGES.
-SECTION_TITLES = {
-    "Arabic": (
-        "الملخص", "النقاط الرئيسية", "ملاحظات مهمة", "التوصيات", "الخطوات التالية", "الترجمة",
-    ),
-    "Chinese (Simplified)": (
-        "摘要", "要点", "重要提示", "建议", "后续步骤", "译文",
-    ),
-    "Danish": (
-        "Resumé", "Vigtige punkter", "Vigtigt at huske", "Anbefalinger", "Næste skridt", "Oversættelse",
-    ),
-    "Dutch": (
-        "Samenvatting", "Belangrijkste punten", "Belangrijke opmerkingen", "Aanbevelingen", "Volgende stappen", "Vertaling",
-    ),
-    "English": (
-        "Summary", "Key Points", "Important Notes", "Recommendations", "Next Steps", "Translation",
-    ),
-    "Finnish": (
-        "Yhteenveto", "Tärkeimmät kohdat", "Tärkeää huomioida", "Suositukset", "Seuraavat vaiheet", "Käännös",
-    ),
-    "French": (
-        "Résumé", "Points clés", "Remarques importantes", "Recommandations", "Prochaines étapes", "Traduction",
-    ),
-    "German": (
-        "Zusammenfassung", "Wichtige Punkte", "Wichtige Hinweise", "Empfehlungen", "Nächste Schritte", "Übersetzung",
-    ),
-    "Greek": (
-        "Περίληψη", "Βασικά σημεία", "Σημαντικές σημειώσεις", "Συστάσεις", "Επόμενα βήματα", "Μετάφραση",
-    ),
-    "Hindi": (
-        "सारांश", "मुख्य बिंदु", "महत्वपूर्ण बातें", "सुझाव", "अगले कदम", "अनुवाद",
-    ),
-    "Italian": (
-        "Riepilogo", "Punti chiave", "Note importanti", "Raccomandazioni", "Prossimi passi", "Traduzione",
-    ),
-    "Japanese": (
-        "要約", "重要なポイント", "注意事項", "推奨事項", "次のステップ", "翻訳",
-    ),
-    "Korean": (
-        "요약", "핵심 사항", "중요 참고 사항", "권장 사항", "다음 단계", "번역",
-    ),
-    "Norwegian": (
-        "Sammendrag", "Viktige punkter", "Viktig å huske", "Anbefalinger", "Neste steg", "Oversettelse",
-    ),
-    "Persian": (
-        "خلاصه", "نکات کلیدی", "نکات مهم", "توصیه‌ها", "گام‌های بعدی", "ترجمه",
-    ),
-    "Polish": (
-        "Podsumowanie", "Najważniejsze punkty", "Ważne uwagi", "Zalecenia", "Następne kroki", "Tłumaczenie",
-    ),
-    "Portuguese": (
-        "Resumo", "Pontos principais", "Observações importantes", "Recomendações", "Próximos passos", "Tradução",
-    ),
-    "Russian": (
-        "Краткое содержание", "Ключевые моменты", "Важные замечания", "Рекомендации", "Следующие шаги", "Перевод",
-    ),
-    "Somali": (
-        "Soo koobid", "Qodobbada muhiimka ah", "Xusuusin muhiim ah", "Talooyin", "Tallaabooyinka xiga", "Turjumaad",
-    ),
-    "Spanish": (
-        "Resumen", "Puntos clave", "Notas importantes", "Recomendaciones", "Próximos pasos", "Traducción",
-    ),
-    "Swedish": (
-        "Sammanfattning", "Viktiga punkter", "Viktigt att tänka på", "Rekommendationer", "Nästa steg", "Översättning",
-    ),
-    "Turkish": (
-        "Özet", "Önemli noktalar", "Önemli notlar", "Öneriler", "Sonraki adımlar", "Çeviri",
-    ),
-    "Ukrainian": (
-        "Короткий зміст", "Ключові моменти", "Важливі зауваження", "Рекомендації", "Наступні кроки", "Переклад",
-    ),
-}
-
-# The titles of the sections that only Explain and Ask Questions have. Those responses are always in APP_LANGUAGE.
-ACTION_TITLES = {
-    "explanation": "Förklaring", "concepts": "Begrepp", "reason": "Orsak", "examples": "Exempel",
-    "answer": "Svar", "motivation": "Motivering",
+# The title of a translation, in the language that the document is translated into. One row for each of TARGET_LANGUAGES.
+# It belongs to the document. The texts of the app are in languages/.
+TRANSLATION_TITLES = {
+    "Arabic": "الترجمة",
+    "Chinese (Simplified)": "译文",
+    "Danish": "Oversættelse",
+    "Dutch": "Vertaling",
+    "English": "Translation",
+    "Finnish": "Käännös",
+    "French": "Traduction",
+    "German": "Übersetzung",
+    "Greek": "Μετάφραση",
+    "Hindi": "अनुवाद",
+    "Italian": "Traduzione",
+    "Japanese": "翻訳",
+    "Korean": "번역",
+    "Norwegian": "Oversettelse",
+    "Persian": "ترجمه",
+    "Polish": "Tłumaczenie",
+    "Portuguese": "Tradução",
+    "Russian": "Перевод",
+    "Somali": "Turjumaad",
+    "Spanish": "Traducción",
+    "Swedish": "Översättning",
+    "Turkish": "Çeviri",
+    "Ukrainian": "Переклад",
 }
 
 # Copy and Share need the browser's clipboard and share sheet, which Streamlit buttons cannot reach.
@@ -178,10 +126,8 @@ def action_card(title: str, description: str) -> bool:
     return st.button(f"**{title}** {description}", key=key, width="stretch")
 
 
-def section_titles(response: Response) -> dict[str, str]:
-    """The titles in the same language as the text of the response."""
-    titles = SECTION_TITLES.get(response.language, SECTION_TITLES[APP_LANGUAGE])
-    return dict(zip((*SECTIONS, "translation"), titles, strict=True)) | ACTION_TITLES
+def translation_title(response: Response) -> str:
+    return TRANSLATION_TITLES.get(response.language, TRANSLATION_TITLES["English"])
 
 
 def response_sections(response: Response) -> list[tuple[str, str, str | list[str]]]:
@@ -189,9 +135,10 @@ def response_sections(response: Response) -> list[tuple[str, str, str | list[str
 
     The response decides which sections there are, so each action has its own layout. Empty sections are left out.
     """
-    titles = section_titles(response)
-    sections = {"translation": response.translation, **(dict(response.sections) if response.sections else {})}
-    return [(name, titles[name], content) for name, content in sections.items() if content]
+    if response.translation:
+        return [("translation", translation_title(response), response.translation)]
+    sections = dict(response.sections) if response.sections else {}
+    return [(name, section_title(name, response.language), content) for name, content in sections.items() if content]
 
 
 def response_card(response: Response) -> None:

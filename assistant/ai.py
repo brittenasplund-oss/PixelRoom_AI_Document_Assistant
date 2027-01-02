@@ -3,7 +3,9 @@
 This is the only module that knows which AI provider is used.
 """
 
+import logging
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -13,12 +15,11 @@ from pydantic import BaseModel, Field
 
 from assistant.documents import Document
 
+log = logging.getLogger(__name__)
+
 DEFAULT_MODEL = "claude-sonnet-5-6"
 MAX_TOKENS = 16_000
 TRANSLATION_CHUNK = 8_000
-
-# The language of the app. Every response uses it, except a translation, which uses its target language.
-APP_LANGUAGE = "Swedish"
 
 TARGET_LANGUAGES = [
     "Arabic", "Chinese (Simplified)", "Danish", "Dutch", "English", "Finnish",
@@ -36,7 +37,7 @@ SYSTEM_PROMPT = (
 
 
 class AIError(Exception):
-    """A problem with the AI service, worded for the person using the app."""
+    """A problem with the AI service. The message is the name of a text below "errors.ai" in languages/."""
 
 
 # Each action has its own sections, shown in this order. An empty section is not shown.
@@ -67,18 +68,19 @@ RESPONSE_FORMATS = {"Summarize": SummaryResponse, "Explain": ExplanationResponse
 class Request:
     action: str
     detail: str = ""  # Target language for Translate, the question for Ask Questions.
+    language: str = "Swedish"  # The language of the app, in English.
 
 
 @dataclass(frozen=True)
 class Response:
     sections: SummaryResponse | ExplanationResponse | AnswerResponse | None = None  # None for a translation.
     translation: str = ""
-    language: str = APP_LANGUAGE  # The language of the text, so that the section titles can match it.
+    language: str = "Swedish"  # The language of the text, so that the section titles can match it.
 
 
 def response_language(request: Request) -> str:
     """The one place that decides which language a response is written in."""
-    return request.detail if request.action == "Translate" else APP_LANGUAGE
+    return request.detail if request.action == "Translate" else request.language
 
 
 def run_request(document: Document, request: Request) -> Response:
@@ -90,13 +92,26 @@ def run_request(document: Document, request: Request) -> Response:
             )
         return Response(_analyze(client, document, request), language=response_language(request))
     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as error:
-        raise AIError("AI-tjänsten godkände inte API-nyckeln. Kontrollera nyckeln i appens inställningar.") from error
+        raise AIError("key_rejected") from error
     except anthropic.RateLimitError as error:
-        raise AIError("AI-tjänsten är upptagen just nu. Vänta en minut och försök igen.") from error
+        raise AIError("busy") from error
     except anthropic.APIConnectionError as error:
-        raise AIError("Det gick inte att nå AI-tjänsten. Kontrollera internetanslutningen och försök igen.") from error
+        raise AIError("unreachable") from error
     except anthropic.APIError as error:
-        raise AIError("AI-tjänsten kunde inte slutföra analysen. Försök igen om en stund.") from error
+        if _is_too_long(error):
+            raise AIError("too_many_tokens") from error
+        raise AIError("failed") from error
+
+
+def _is_too_long(error: anthropic.APIError) -> bool:
+    """Tell whether the service refused the request because the document is too long for the model."""
+    status = getattr(error, "status_code", None)
+    too_long = status == 413 or (status == 400 and "too long" in str(error).lower())
+    # TEMPORARY, see _log_length() in assistant/documents.py. Only numbers: a message can quote the document.
+    tokens = re.search(r"(\d+) tokens > (\d+)", str(error))
+    log.warning("AI RESULT refused: status=%s too_long=%s tokens=%s token_limit=%s", status, too_long,
+                *(tokens.groups() if tokens else ("unknown", "unknown")))
+    return too_long
 
 
 def instruction_for(request: Request) -> str:
@@ -141,9 +156,7 @@ def _setting(name: str) -> str:
 def _create_client() -> anthropic.Anthropic:
     key = _setting("ANTHROPIC_API_KEY")
     if not key:
-        raise AIError(
-            "AI-tjänsten är inte inställd ännu. Lägg till ANTHROPIC_API_KEY i appens inställningar och försök igen."
-        )
+        raise AIError("no_key")
     return anthropic.Anthropic(api_key=key, timeout=180)
 
 
@@ -164,7 +177,7 @@ def _analyze(client: anthropic.Anthropic, document: Document, request: Request) 
     )
     _check_complete(message)
     if message.parsed_output is None:
-        raise AIError("Svaret från AI-tjänsten blev ofullständigt. Försök igen.")
+        raise AIError("incomplete")
     return message.parsed_output
 
 
@@ -187,9 +200,13 @@ def _translate(client: anthropic.Anthropic, text: str, language: str) -> str:
 
 
 def _check_complete(message) -> None:
+    # TEMPORARY, see _log_length() in assistant/documents.py.
+    usage = getattr(message, "usage", None)
+    log.warning("AI RESULT answered: stop_reason=%s input_tokens=%s output_tokens=%s", message.stop_reason,
+                getattr(usage, "input_tokens", "unknown"), getattr(usage, "output_tokens", "unknown"))
+    if message.stop_reason == "model_context_window_exceeded":
+        raise AIError("too_many_tokens")
     if message.stop_reason == "refusal":
-        raise AIError(
-            "AI-tjänsten kunde inte hjälpa till med det här dokumentet. Prova en annan åtgärd eller ett annat dokument."
-        )
+        raise AIError("refused")
     if message.stop_reason != "end_turn":
-        raise AIError("Svaret från AI-tjänsten blev ofullständigt. Försök igen eller använd ett kortare dokument.")
+        raise AIError("cut_off")

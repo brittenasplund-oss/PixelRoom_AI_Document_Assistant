@@ -1,0 +1,285 @@
+{
+  "meta": {
+    "name": "English",
+    "english_name": "English",
+    "lowercase_language_names": false
+  },
+  "app": {
+    "title": "PixelRoomDesign – AI Document Assistant",
+    "language": "Language"
+  },
+  "start": {
+    "title": "Hello!",
+    "subtitle": "What would you like to do today?",
+    "formats": "{formats} · up to {size} MB"
+  },
+  "upload": {
+    "choose": "Choose document",
+    "drop": "or drag the document here.",
+    "replace": "Choose another document",
+    "replace_drop": "or drag a new document here.",
+    "reading": "Reading the document",
+    "rejected": "This file cannot be used. Choose another document.",
+    "rejected_suffix": " cannot be used"
+  },
+  "long_document": {
+    "title": "Long document",
+    "text": "The document contains an unusually large amount of text and may take longer to analyze.",
+    "continue": "Continue anyway",
+    "cancel": "Cancel"
+  },
+  "privacy": {
+    "title": "**🔒 Privacy & Security**",
+    "text": [
+      "- **Not stored permanently.** The app keeps no archive of your documents.",
+      "- **Processed temporarily.** The document is held temporarily on the app's server while you use the app.",
+      "- **Sent only for AI analysis.** When you choose an action, the text of the document is sent to Anthropic, which runs the AI service.",
+      "  It is normally deleted there within 30 days.",
+      "- **Does not train the AI.** Under Anthropic's terms, text from apps like this one is not used by default to train",
+      "  their models.",
+      "- **Cleared afterwards.** When you choose “New analysis”, the document and the result are removed from your session. When you leave the app,",
+      "  the session ends. The uploaded file is then cleared automatically from the server's temporary memory, which may take a while."
+    ]
+  },
+  "beta": {
+    "thanks": "Thank you for helping us test AI Document Assistant.",
+    "invitation": "If you find a problem or have a suggestion for improvement, we appreciate your feedback.",
+    "button": "💬 Send feedback",
+    "email": [
+      "App version: {version}",
+      "Language: ",
+      "",
+      "Description of the problem:",
+      "",
+      "",
+      "Steps to reproduce the problem:",
+      "1. ",
+      "2. ",
+      "3. ",
+      "",
+      "Expected result:",
+      "",
+      "",
+      "Actual result:",
+      "",
+      "",
+      "Feel free to attach a screenshot if it helps.",
+      ""
+    ]
+  },
+  "steps": {
+    "choose": "Choose document",
+    "uploaded": "Uploaded",
+    "action": "Choose action",
+    "result": "Result"
+  },
+  "document": {
+    "title": "Document uploaded",
+    "continue": "Continue",
+    "one_page": "1 page",
+    "pages": "{count} pages",
+    "TXT": "Text file",
+    "DOCX": "Word document",
+    "PDF": "PDF document",
+    "other": "Document"
+  },
+  "actions": {
+    "title": "What would you like to do with the document?",
+    "summary": {
+      "title": "Summarize",
+      "text": "Get a quick and clear summary.",
+      "result": "Summary",
+      "card": "Summary",
+      "intro": "Here is a short and clear summary of the document."
+    },
+    "explain": {
+      "title": "Explain",
+      "text": "Get a simple explanation that is easy to understand.",
+      "result": "Explanation",
+      "card": "Explanation",
+      "intro": "Here is the document explained in a simple way."
+    },
+    "translate": {
+      "title": "Translate",
+      "text": "Translate the document into another language.",
+      "result": "Translation",
+      "card": "Translated document",
+      "intro": "The document has been translated into {detail}."
+    },
+    "ask": {
+      "title": "Ask",
+      "text": "Ask your own questions about the document.",
+      "result": "Answer",
+      "card": "Answer",
+      "intro": "{detail}"
+    }
+  },
+  "translate_dialog": {
+    "title": "Translate",
+    "label": "Translate into",
+    "placeholder": "Choose language",
+    "submit": "Translate",
+    "missing": "Choose a language first."
+  },
+  "question_dialog": {
+    "title": "Ask the document",
+    "label": "Your question",
+    "placeholder": "For example: When do I have to reply?",
+    "submit": "Ask",
+    "missing": "Write a question first.",
+    "one_character_left": "1 character left",
+    "characters_left": "{count} characters left"
+  },
+  "result": {
+    "working": "Working on the document. This may take a minute.",
+    "retry": "Try again",
+    "back": "Back",
+    "new_analysis": "New analysis",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copy_failed": "Use Save",
+    "save": "Save",
+    "share": "Share"
+  },
+  "sections": {
+    "summary": "Summary",
+    "key_points": "Key points",
+    "recommendations": "Recommendations",
+    "next_steps": "Next steps",
+    "explanation": "Explanation",
+    "concepts": "Terms",
+    "reason": "Reason",
+    "examples": "Examples",
+    "answer": "Answer",
+    "motivation": "Basis for the answer"
+  },
+  "errors": {
+    "document": {
+      "password": "The document is password protected. Remove the password and try again.",
+      "too_large": "The file is too large. The limit is {size} MB.",
+      "no_text": "The document has no readable text. It may be a scanned image.",
+      "empty": "The file is empty. Choose another document.",
+      "unsupported": "This file type is not supported. Choose another document.",
+      "unreadable": "The document could not be read. Check the file or choose another document."
+    },
+    "ai": {
+      "no_key": "The AI service is not set up yet. Add ANTHROPIC_API_KEY to the app's settings and try again.",
+      "key_rejected": "The AI service did not accept the API key. Check the key in the app's settings.",
+      "busy": "The AI service is busy right now. Wait a minute and try again.",
+      "unreachable": "The AI service could not be reached. Check your internet connection and try again.",
+      "failed": "The AI service could not complete the analysis. Try again in a little while.",
+      "incomplete": "The answer from the AI service was incomplete. Try again.",
+      "cut_off": "The answer from the AI service was incomplete. Try again or use a shorter document.",
+      "refused": "The AI service could not help with this document. Try another action or another document.",
+      "unexpected": "Something went wrong while the document was being analyzed. Try again.",
+      "too_many_tokens": "The document contains too much text for the AI service. Split it and upload one part at a time."
+    }
+  },
+  "streamlit": {
+    "file_type": "This file type is not supported.",
+    "file_size": "The file is too large.",
+    "options": "{count} options.",
+    "remove": "Remove",
+    "labels": {
+      "Close": "Close",
+      "Dismiss": "Close",
+      "Open": "Open",
+      "Clear value": "Clear value",
+      "Clear": "Clear",
+      "No results": "No results",
+      "Add files": "Choose file",
+      "file upload": "Choose document",
+      "Upload": "Choose document",
+      "Browse files": "Choose document",
+      "Connection error": "Connection lost",
+      "Loading...": "Loading …",
+      "Error": "Error",
+      "Drag and drop a file here": "Drop the file here",
+      "Skip to main content": "Skip to content"
+    }
+  },
+  "language_names": {
+    "af": "Afrikaans",
+    "sq": "Albanian",
+    "am": "Amharic",
+    "ar": "Arabic",
+    "hy": "Armenian",
+    "az": "Azerbaijani",
+    "bn": "Bengali",
+    "bs": "Bosnian",
+    "bg": "Bulgarian",
+    "ca": "Catalan",
+    "zh": "Chinese",
+    "hr": "Croatian",
+    "cs": "Czech",
+    "da": "Danish",
+    "prs": "Dari",
+    "nl": "Dutch",
+    "en": "English",
+    "et": "Estonian",
+    "fi": "Finnish",
+    "fr": "French",
+    "ka": "Georgian",
+    "de": "German",
+    "el": "Greek",
+    "gu": "Gujarati",
+    "he": "Hebrew",
+    "hi": "Hindi",
+    "hu": "Hungarian",
+    "is": "Icelandic",
+    "id": "Indonesian",
+    "ga": "Irish",
+    "it": "Italian",
+    "ja": "Japanese",
+    "kn": "Kannada",
+    "ko": "Korean",
+    "ku": "Kurdish",
+    "lv": "Latvian",
+    "lt": "Lithuanian",
+    "mk": "Macedonian",
+    "ms": "Malay",
+    "ml": "Malayalam",
+    "mr": "Marathi",
+    "ne": "Nepali",
+    "no": "Norwegian",
+    "ps": "Pashto",
+    "fa": "Persian",
+    "pl": "Polish",
+    "pt": "Portuguese",
+    "pa": "Punjabi",
+    "ro": "Romanian",
+    "ru": "Russian",
+    "sr": "Serbian",
+    "sk": "Slovak",
+    "sl": "Slovenian",
+    "so": "Somali",
+    "es": "Spanish",
+    "sw": "Swahili",
+    "sv": "Swedish",
+    "tl": "Tagalog",
+    "ta": "Tamil",
+    "te": "Telugu",
+    "th": "Thai",
+    "ti": "Tigrinya",
+    "tr": "Turkish",
+    "uk": "Ukrainian",
+    "ur": "Urdu",
+    "vi": "Vietnamese"
+  },
+  "language_details": {
+    "simplified": "Simplified",
+    "traditional": "Traditional",
+    "brazil": "Brazil",
+    "brazilian": "Brazil",
+    "portugal": "Portugal",
+    "british": "British",
+    "uk": "British",
+    "american": "American",
+    "us": "American",
+    "bokmål": "Bokmål",
+    "nynorsk": "Nynorsk",
+    "sorani": "Sorani",
+    "kurmanji": "Kurmanji",
+    "farsi": "Farsi"
+  }
+}

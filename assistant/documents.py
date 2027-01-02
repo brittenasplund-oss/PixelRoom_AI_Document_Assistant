@@ -1,5 +1,6 @@
 """Read uploaded documents and describe them for the document card."""
 
+import logging
 import re
 import zipfile
 from dataclasses import dataclass
@@ -10,12 +11,15 @@ from docx import Document as open_docx
 from docx.table import Table
 from langdetect import DetectorFactory, LangDetectException, detect
 from pypdf import PdfReader
+from pypdf import __version__ as pypdf_version
+
+log = logging.getLogger(__name__)
 
 DetectorFactory.seed = 0  # Same text, same detected language.
 
 FILE_TYPES = {"pdf": "PDF document", "docx": "Word document", "txt": "Text file"}
 MAX_FILE_MB = 20
-MAX_CHARACTERS = 400_000
+LONG_DOCUMENT = 400_000  # Characters. The user is asked before a longer document is used.
 UNKNOWN = "Not available"
 
 LANGUAGES = {
@@ -38,7 +42,7 @@ LANGUAGES = {
 
 
 class DocumentError(Exception):
-    """A problem with the file, worded for the person who uploaded it."""
+    """A problem with the file. The message is the name of a text below "errors.document" in languages/."""
 
 
 @dataclass(frozen=True)
@@ -50,16 +54,20 @@ class Document:
     size: str
     text: str
 
+    @property
+    def is_long(self) -> bool:
+        return len(self.text) > LONG_DOCUMENT
+
 
 def load_document(name: str, data: bytes) -> Document:
     """Turn an uploaded file into a Document, or raise DocumentError."""
     extension = Path(name).suffix.lower().lstrip(".")
     if extension not in FILE_TYPES:
-        raise DocumentError("This file type is not supported. Choose a PDF, Word (.docx) or text (.txt) file.")
+        raise DocumentError("unsupported")
     if not data:
-        raise DocumentError("This file is empty. Choose another file.")
+        raise DocumentError("empty")
     if len(data) > MAX_FILE_MB * 1024 * 1024:
-        raise DocumentError(f"This file is larger than {MAX_FILE_MB} MB. Choose a smaller file.")
+        raise DocumentError("too_large")
 
     readers = {"pdf": _read_pdf, "docx": _read_docx, "txt": _read_txt}
     try:
@@ -67,19 +75,33 @@ def load_document(name: str, data: bytes) -> Document:
     except DocumentError:
         raise
     except Exception as error:  # Damaged files fail in many library-specific ways.
-        raise DocumentError(
-            "This file could not be opened. It may be damaged. Save a new copy and try again."
-        ) from error
+        raise DocumentError("unreadable") from error
 
     text = text.strip()
+    _log_length(extension, data, text, pages)
     if not text:
-        raise DocumentError(
-            "No text was found in this file. If it is a scan or a photo, choose a version with selectable text."
-        )
-    if len(text) > MAX_CHARACTERS:
-        raise DocumentError("This document is too long to analyze at once. Split it and upload one part at a time.")
+        raise DocumentError("no_text")
 
     return Document(name, FILE_TYPES[extension], detect_language(text), pages, format_size(len(data)), text)
+
+
+def _log_length(extension: str, data: bytes, text: str, pages: str) -> None:
+    """TEMPORARY, for the v0.5 report about "too long": log how long a document is, and what the app does with it.
+
+    Only numbers, never the name or the text of the document. It is a warning so that it shows in the terminal.
+    """
+    if not text:
+        decision = "STOPPED no_text: no readable text was found"
+    elif len(text) > LONG_DOCUMENT:
+        decision = f"ASKS THE USER: {len(text)} characters is more than {LONG_DOCUMENT}"
+    else:
+        decision = "ACCEPTED"
+    log.warning(
+        "DOCUMENT LENGTH type=%s file_bytes=%d pages=%s characters=%d without_whitespace=%d without_repeated_lines=%d "
+        "estimated_tokens=%d ask_above_characters=%d pypdf=%s decision=%s",
+        extension, len(data), pages, len(text), len("".join(text.split())), sum(map(len, set(text.splitlines()))),
+        len(text) // 4, LONG_DOCUMENT, pypdf_version, decision,
+    )
 
 
 def detect_language(text: str) -> str:
@@ -100,7 +122,7 @@ def format_size(size: int) -> str:
 def _read_pdf(data: bytes) -> tuple[str, str]:
     reader = PdfReader(BytesIO(data))
     if reader.is_encrypted and not reader.decrypt(""):
-        raise DocumentError("This PDF is protected with a password. Remove the password and upload it again.")
+        raise DocumentError("password")
     return "\n\n".join(page.extract_text() for page in reader.pages), str(len(reader.pages))
 
 

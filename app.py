@@ -14,56 +14,25 @@ import streamlit as st
 from assistant import components as ui
 from assistant.ai import TARGET_LANGUAGES, AIError, Request, run_request
 from assistant.documents import FILE_TYPES, MAX_FILE_MB, DocumentError, load_document
+from assistant.i18n import STATE_NAMES, ai_language, current_language, language_name, show_language_selector, t, text_group
 from assistant.safe_logging import log_error
 
 # --------------------------------------------------------------------------
-# Texts and icons
+# Settings and icons. The texts are in languages/, see assistant/i18n.py.
 # --------------------------------------------------------------------------
 
-APP_TITLE = "PixelRoomDesign – AI Document Assistant"
 STATIC = Path(__file__).parent / "static"
 LOGO_FILE = Path(__file__).parent / "Assets" / "logo.svg"
 MAX_QUESTION = 1000
-APP_VERSION = "v0.4 Beta Preview"  # Also in the headings of README.md and CHANGELOG.md.
+APP_VERSION = "v0.5 Beta Preview"  # Also in the headings of README.md and CHANGELOG.md.
 FEEDBACK_EMAIL = "feedback@pixelroomdesign.com"
 FEEDBACK_SUBJECT = "AI Document Assistant Beta Feedback"
-FEEDBACK_TEXT = f"""Appversion: {APP_VERSION}
-Språk: 
-
-Problembeskrivning:
-
-
-Steg för att återskapa problemet:
-1. 
-2. 
-3. 
-
-Förväntat resultat:
-
-
-Faktiskt resultat:
-
-
-Bifoga gärna en skärmdump om det hjälper.
-"""
-# Every sentence describes what the app does today. Update the text when the handling of documents changes.
-PRIVACY_TITLE = "**🔒 Privacy & Security**"
-PRIVACY_TEXT = """
-- **Sparas inte permanent.** Appen behåller inget arkiv över dina dokument.
-- **Behandlas tillfälligt.** Dokumentet hanteras tillfälligt på appens server medan du använder appen.
-- **Skickas bara för AI-analys.** När du väljer en åtgärd skickas dokumentets text till Anthropic, som driver AI-tjänsten.
-  Där raderas den normalt inom 30 dagar.
-- **Tränar inte AI:n.** Enligt Anthropics villkor används text från appar som den här som standard inte till att träna
-  deras modeller.
-- **Rensas efteråt.** När du väljer ”Ny analys” tas dokumentet och resultatet bort från din session. När du lämnar appen
-  avslutas sessionen. Den uppladdade filen rensas sedan automatiskt från serverns tillfälliga minne, vilket kan dröja en stund.
-"""
 log = logging.getLogger(__name__)
 
 # The sage green of the buttons, from light to dark. The app icons in the static folder have it too.
 BRAND_GREEN = ("#bdeaa9", "#96d587", "#7fc274")
 
-STEPS = ["Välj dokument", "Uppladdat", "Välj åtgärd", "Resultat"]
+STEPS = ("choose", "uploaded", "action", "result")
 
 ICONS = {
     "summary": '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 9h8M8 13.5h5"/>',
@@ -78,91 +47,11 @@ ICONS = {
     "lines": '<path d="M3 6h18M3 12h2M9 12h12M3 18h13"/>',
 }
 
-# The keys are the action names that assistant.ai expects. Only the texts are for the screen.
-ACTIONS = {
-    "Summarize": {
-        "icon": "summary", "title": "Sammanfatta", "text": "Få en snabb och tydlig sammanfattning.",
-        "result": "Sammanfattning", "intro": "Här är en kort och tydlig sammanfattning av dokumentet.",
-    },
-    "Explain": {
-        "icon": "explain", "title": "Förklara", "text": "Få en enkel och lättförståelig förklaring.",
-        "result": "Förklaring", "intro": "Här är dokumentet förklarat på ett enkelt sätt.",
-    },
-    "Translate": {
-        "icon": "translate", "title": "Översätt", "text": "Översätt dokumentet till ett annat språk.",
-        "result": "Översättning", "card": "Översatt dokument", "intro": "Dokumentet är översatt till {detail}.",
-    },
-    "Ask Questions": {
-        "icon": "ask", "title": "Fråga", "text": "Ställ egna frågor om dokumentet.",
-        "result": "Svar", "intro": "{detail}",
-    },
-}
-
-LANGUAGES = {
-    "af": ("Afrikaans", "Afrikaans"), "sq": ("Albanian", "Albanska"), "am": ("Amharic", "Amhariska"),
-    "ar": ("Arabic", "Arabiska"), "hy": ("Armenian", "Armeniska"), "az": ("Azerbaijani", "Azerbajdzjanska"),
-    "bn": ("Bengali", "Bengali"), "bs": ("Bosnian", "Bosniska"), "bg": ("Bulgarian", "Bulgariska"),
-    "ca": ("Catalan", "Katalanska"), "zh": ("Chinese", "Kinesiska"), "hr": ("Croatian", "Kroatiska"),
-    "cs": ("Czech", "Tjeckiska"), "da": ("Danish", "Danska"), "prs": ("Dari", "Dari"), "nl": ("Dutch", "Nederländska"),
-    "en": ("English", "Engelska"), "et": ("Estonian", "Estniska"), "fi": ("Finnish", "Finska"),
-    "fr": ("French", "Franska"), "ka": ("Georgian", "Georgiska"), "de": ("German", "Tyska"), "el": ("Greek", "Grekiska"),
-    "gu": ("Gujarati", "Gujarati"), "he": ("Hebrew", "Hebreiska"), "hi": ("Hindi", "Hindi"),
-    "hu": ("Hungarian", "Ungerska"), "is": ("Icelandic", "Isländska"), "id": ("Indonesian", "Indonesiska"),
-    "ga": ("Irish", "Iriska"), "it": ("Italian", "Italienska"), "ja": ("Japanese", "Japanska"),
-    "kn": ("Kannada", "Kannada"), "ko": ("Korean", "Koreanska"), "ku": ("Kurdish", "Kurdiska"),
-    "lv": ("Latvian", "Lettiska"), "lt": ("Lithuanian", "Litauiska"), "mk": ("Macedonian", "Makedonska"),
-    "ms": ("Malay", "Malajiska"), "ml": ("Malayalam", "Malayalam"), "mr": ("Marathi", "Marathi"),
-    "ne": ("Nepali", "Nepali"), "no": ("Norwegian", "Norska"), "ps": ("Pashto", "Pashto"), "fa": ("Persian", "Persiska"),
-    "pl": ("Polish", "Polska"), "pt": ("Portuguese", "Portugisiska"), "pa": ("Punjabi", "Punjabi"),
-    "ro": ("Romanian", "Rumänska"), "ru": ("Russian", "Ryska"), "sr": ("Serbian", "Serbiska"),
-    "sk": ("Slovak", "Slovakiska"), "sl": ("Slovenian", "Slovenska"), "so": ("Somali", "Somaliska"),
-    "es": ("Spanish", "Spanska"), "sw": ("Swahili", "Swahili"), "sv": ("Swedish", "Svenska"), "tl": ("Tagalog", "Tagalog"),
-    "ta": ("Tamil", "Tamil"), "te": ("Telugu", "Telugu"), "th": ("Thai", "Thailändska"), "ti": ("Tigrinya", "Tigrinja"),
-    "tr": ("Turkish", "Turkiska"), "uk": ("Ukrainian", "Ukrainska"), "ur": ("Urdu", "Urdu"),
-    "vi": ("Vietnamese", "Vietnamesiska"),
-}
-LANGUAGE_DETAILS = {
-    "simplified": "förenklad", "traditional": "traditionell", "brazil": "Brasilien", "brazilian": "Brasilien",
-    "portugal": "Portugal", "british": "brittisk", "uk": "brittisk", "american": "amerikansk", "us": "amerikansk",
-    "bokmål": "bokmål", "nynorsk": "nynorsk", "sorani": "sorani", "kurmanji": "kurmanji", "farsi": "farsi",
-}
+# The action names that assistant.ai expects. Each value is the name of the icon, and of the texts in languages/.
+ACTIONS = {"Summarize": "summary", "Explain": "explain", "Translate": "translate", "Ask Questions": "ask"}
 
 # Values that mean "we do not know". They are never shown.
 MISSING = {"", "-", "not available", "n/a", "na", "unknown", "none", "null", "undefined", "unavailable", "error"}
-
-
-def swedish_language(name: str) -> str:
-    """Give the Swedish name of a language code or an English language name, or the name itself."""
-    base, _, detail = name.strip().partition("(")
-    words = re.split(r"[\s\-_]+", base.strip().lower())
-    if words[0] in LANGUAGE_DETAILS and len(words) == 2:  # "Simplified Chinese"
-        words.reverse()
-    for code, (english, swedish) in LANGUAGES.items():
-        if words[0] in (code, english.lower(), swedish.lower()):
-            details = " ".join(words[1:] if len(words[0]) > 3 else []) or detail.rstrip(") ").lower()
-            return f"{swedish} ({LANGUAGE_DETAILS[details]})" if details in LANGUAGE_DETAILS else swedish
-    return name
-
-
-def swedish_error(error: Exception, reasons: dict[str, str], otherwise: str) -> str:
-    """Explain an error in Swedish. Only technical facts go to the log."""
-    text = str(error)
-    log_error(log, "The document was not accepted", error, logging.WARNING)
-    if re.search("[åäöÅÄÖ]", text):
-        return text
-    return next((message for words, message in reasons.items() if re.search(words, text, re.IGNORECASE)), otherwise)
-
-
-DOCUMENT_ERRORS = {
-    r"password|encrypt|protected": "Dokumentet är lösenordsskyddat. Ta bort lösenordet och försök igen.",
-    r"too (large|big)|size|\bMB\b": f"Filen är för stor. Den får vara högst {MAX_FILE_MB} MB.",
-    r"scan|image|no (readable |selectable )?text|any text": "Dokumentet saknar läsbar text. Det kan vara en inskannad bild.",
-    r"too long": "Dokumentet är för långt för att analyseras på en gång. Dela upp det och ladda upp en del i taget.",
-    r"empty": "Filen är tom. Välj ett annat dokument.",
-    r"type|format|support|extension": "Filtypen stöds inte. Välj ett annat dokument.",
-}
-DOCUMENT_ERROR = "Dokumentet kunde inte läsas. Kontrollera filen eller välj ett annat dokument."
-AI_ERROR = "Något gick fel när dokumentet skulle analyseras. Försök igen."
 
 
 # --------------------------------------------------------------------------
@@ -255,6 +144,17 @@ CSS = """
 /* Streamlit's own menu and status are in English and not a part of the app */
 [data-testid="stToolbar"], [data-testid="stStatusWidget"], [data-testid="stDecoration"], [data-testid="stHeaderActionElements"] { display: none !important; }
 
+/* Language selector, to the right of the logo on the start page. It takes no space, so nothing else moves. */
+[data-testid="stMainBlockContainer"]:has(.st-key-language) > [data-testid="stVerticalBlock"] { position: relative; }
+[data-testid="stLayoutWrapper"]:has(> .st-key-language) { position: absolute; top: 0; right: 0; z-index: 2; width: 148px; }
+.st-key-language { gap: 0; }
+.st-key-language .stSelectbox [role="group"] {
+    min-height: 44px; border: 1px solid var(--line) !important; border-radius: 99px; background: var(--glass); transition: filter .15s;
+}
+.st-key-language .stSelectbox [role="group"]:hover { filter: brightness(1.08); border-color: #b9ddb0 !important; }
+.st-key-language .stSelectbox [role="group"]:focus-within:has(:focus-visible) { outline: 3px solid #dff6c9; outline-offset: 3px; }
+.st-key-language .stSelectbox :is(input, button, svg) { color: var(--cream); font-size: 16px; }
+
 /* Brand, steps and headings */
 .pr-brand { text-align: center; line-height: 1.25; }
 .pr-brand img { width: 84px; height: 84px; filter: drop-shadow(0 10px 18px rgba(0, 12, 6, .45)); }
@@ -316,7 +216,7 @@ CSS = """
 .pr-over .st-key-replace button:not([kind="minimal"]) { border-color: #c3f0ab !important; }
 .stApp:has(.st-key-drop_only [aria-invalid="true"]) .pr-document { padding-bottom: 42px; }
 .stApp:has(.st-key-drop_only [aria-invalid="true"]) .pr-document::after {
-    content: "Filen kan inte användas. Välj ett annat dokument."; position: absolute; inset: auto 12px 12px;
+    content: TEXT(upload.rejected); position: absolute; inset: auto 12px 12px;
     text-align: center; font-size: 14px; color: #ffd3c4;
 }
 :is(.st-key-upload, .st-key-replace):has([data-testid="stFileChips"]) .stAlert { display: none; }  /* One message at a time */
@@ -370,8 +270,8 @@ CSS = """
 }
 .st-key-upload [data-testid="stFileUploaderDropzone"] button:not([kind="minimal"]):hover { filter: brightness(1.06); }
 .st-key-upload [data-testid="stFileUploaderDropzone"] button:not([kind="minimal"]) > * { display: none; }
-.st-key-upload [data-testid="stFileUploaderDropzone"] button:not([kind="minimal"])::after { content: "Välj dokument"; font-size: 36px; font-weight: 650; }
-.st-key-upload [data-testid="stFileUploaderDropzone"]::after { content: "eller dra dokumentet hit."; order: 1; margin-top: 24px; font-size: 25px; }
+.st-key-upload [data-testid="stFileUploaderDropzone"] button:not([kind="minimal"])::after { content: TEXT(upload.choose); font-size: 36px; font-weight: 650; }
+.st-key-upload [data-testid="stFileUploaderDropzone"]::after { content: TEXT(upload.drop); order: 1; margin-top: 24px; font-size: 25px; }
 .st-key-upload [data-testid="stFileUploaderDropzoneInstructions"] { display: none; }
 .pr-formats { text-align: center; font-size: 16px; color: #bcd0c0; }
 
@@ -414,7 +314,7 @@ CSS = """
 .stFileUploader [data-testid="stFileChip"] { width: 100%; max-width: none; border-radius: 18px; background: #f9e6df; color: #6b1a10; }
 .stFileUploader [data-testid="stFileChip"]:not([aria-invalid="true"]) { background: var(--paper); color: var(--ink); }
 .stFileUploader [data-testid="stFileChip"] * { color: inherit; }
-.stFileUploader [data-testid="stFileChip"][aria-invalid="true"] [data-testid="stFileChipName"]::after { content: " kan inte användas"; }
+.stFileUploader [data-testid="stFileChip"][aria-invalid="true"] [data-testid="stFileChipName"]::after { content: TEXT(upload.rejected_suffix); }
 
 /* Replace the document: a secondary button that is also a drop area */
 .st-key-replace { width: 100%; max-width: 480px; margin: 0 auto; }
@@ -429,8 +329,8 @@ CSS = """
 }
 .st-key-replace [data-testid="stFileUploaderDropzone"] button:not([kind="minimal"]):hover { filter: brightness(1.08); border-color: #b9ddb0; }
 .st-key-replace [data-testid="stFileUploaderDropzone"] button:not([kind="minimal"]) > * { display: none; }
-.st-key-replace [data-testid="stFileUploaderDropzone"] button:not([kind="minimal"])::after { content: "Välj ett annat dokument"; font-size: 20px; }
-.st-key-replace [data-testid="stFileUploaderDropzone"]::after { content: "eller dra ett nytt dokument hit."; order: 1; padding: 14px 0 10px; font-size: 17px; }
+.st-key-replace [data-testid="stFileUploaderDropzone"] button:not([kind="minimal"])::after { content: TEXT(upload.replace); font-size: 20px; }
+.st-key-replace [data-testid="stFileUploaderDropzone"]::after { content: TEXT(upload.replace_drop); order: 1; padding: 14px 0 10px; font-size: 17px; }
 .st-key-replace [data-testid="stFileUploaderDropzoneInstructions"] { display: none; }
 
 /* Action cards: an invisible button covers each card */
@@ -501,6 +401,15 @@ div:has(> [role="dialog"]) { border-radius: 32px !important; background: transpa
 [role="dialog"] .stSelectbox svg { color: var(--ink); }
 [role="dialog"] .stFormSubmitButton button { min-height: 62px; }
 [role="dialog"] .stFormSubmitButton button p { font-size: 22px; font-weight: 650; }
+[role="dialog"] .stButton button {
+    min-height: 62px; border: 1px solid var(--line); border-radius: 99px; background: var(--glass); color: var(--cream); transition: filter .15s;
+}
+[role="dialog"] .stButton button[kind="primary"] {
+    border: 0; background: var(--button); color: var(--ink); box-shadow: 0 14px 28px rgba(0, 12, 8, .4), inset 0 1px 0 rgba(255, 255, 255, .55);
+}
+[role="dialog"] .stButton button:hover { filter: brightness(1.08); }
+[role="dialog"] .stButton button p { font-size: 20px; }
+[role="dialog"] .stButton button[kind="primary"] p { font-size: 22px; font-weight: 650; }
 [role="dialog"] [data-testid="InputInstructions"] { display: none; }
 [role="dialog"] .stTextArea[data-left]::after { font-family: var(--font); content: attr(data-left); display: block; margin-top: 8px; text-align: right; font-size: 15px; color: #d6e8d0; }
 
@@ -512,6 +421,8 @@ div:has(> [role="dialog"]) { border-radius: 32px !important; background: transpa
     .pr-brand h1 { font-size: 22px; }
     .pr-brand.large img { width: 76px; height: 76px; }
     .stApp::before, .stApp::after { width: 104px; }
+    [data-testid="stLayoutWrapper"]:has(> .st-key-language) { top: -14px; right: -6px; width: 138px; }
+    .st-key-language .stSelectbox :is(input, button, svg) { font-size: 14px; }
     .pr-steps li { font-size: 12px; white-space: nowrap; }
     .pr-heading h2 { font-size: 31px; }
     .pr-heading img { width: 110px; height: 10px; margin-top: 10px; }
@@ -562,12 +473,18 @@ div:has(> [role="dialog"]) { border-radius: 32px !important; background: transpa
 """
 
 
+def css_text(text: str) -> str:
+    """Write a text as a CSS string. Characters that could end the string or the style are given by number."""
+    return '"' + re.sub(r'["\\<\n]', lambda match: f"\\{ord(match[0]):x} ", text) + '"'
+
+
 def apply_design() -> None:
     css = CSS
     for name, value in {"LEAVES_TOP": LEAVES_TOP, "LEAVES_BOTTOM": LEAVES_BOTTOM,
                         "UPLOAD_ICON": UPLOAD_ICON, "CHECK_BADGE": CHECK_BADGE, "BRAND_LIGHT": BRAND_GREEN[0],
                         "BRAND_MIDDLE": BRAND_GREEN[1], "BRAND_DARK": BRAND_GREEN[2]}.items():
         css = css.replace(name, value)
+    css = re.sub(r"TEXT\(([\w.]+)\)", lambda match: css_text(t(match[1])), css)
     st.html(f"<style>{css}</style>")
 
 
@@ -601,10 +518,11 @@ if (!document.querySelector("link[data-pixelroom]")) {
 
 
 PAGE_SCRIPT = """<script>
-if (!window.pixelroom) {
-  window.pixelroom = true;
-  const root = document.documentElement, texts = TEXTS;
-  root.lang = "sv";
+window.pixelroomTexts = TEXTS;  // Changes with the language. The rest is only set up once.
+document.documentElement.lang = window.pixelroomTexts.language;
+if (window.pixelroomTranslate) window.pixelroomTranslate();
+else {
+  const root = document.documentElement;
 
   // Drag and drop. A file dropped on the page goes to the upload area of that page, so a drop and
   // the button end in the same place. Where the upload area is hidden, only the document card counts.
@@ -642,33 +560,45 @@ if (!window.pixelroom) {
     if (!field) return;
     box.maxLength = MAX_QUESTION;
     const left = MAX_QUESTION - box.value.length;
-    if (left <= 100) field.dataset.left = left === 1 ? "1 tecken kvar" : `${Math.max(left, 0)} tecken kvar`;
+    if (left <= 100) field.dataset.left = left === 1 ? window.pixelroomTexts.one_character_left
+      : window.pixelroomTexts.characters_left.replace("{count}", Math.max(left, 0));
     else delete field.dataset.left;
   };
   document.addEventListener("focusin", count);
   document.addEventListener("input", count);
 
-  // Swedish for the few texts that Streamlit writes itself. Texts from the document are never touched.
-  const swedish = (text) => {
-    const [, start, label, end] = text.match(/^(\\s*)([^]*?)(\\s*:?\\s*)$/), found = texts[label.toLowerCase()];
+  // Translate the few texts that Streamlit writes itself. Texts from the document are never touched.
+  const translate = (text) => {
+    const texts = window.pixelroomTexts;
+    const [, start, label, end] = text.match(/^(\\s*)([^]*?)(\\s*:?\\s*)$/), found = texts.labels[label.toLowerCase()];
     if (found) return start + found + end;
-    if (/files are not allowed/.test(text)) return "Filtypen stöds inte.";
-    if (/^(Error: *)?File must be .* or smaller/.test(text)) return "Filen är för stor.";
+    if (/files are not allowed/.test(text)) return texts.file_type;
+    if (/^(Error: *)?File must be .* or smaller/.test(text)) return texts.file_size;
     const options = text.match(/^(\\d+) options? available[.](.*)$/);  // Read aloud by screen readers.
-    if (options) return `${options[1]} alternativ.${options[2]}`;
-    return /^Remove /.test(text) ? text.replace("Remove", "Ta bort") : null;
+    if (options) return texts.options.replace("{count}", options[1]) + options[2];
+    return /^Remove /.test(text) ? text.replace("Remove", texts.remove) : null;
+  };
+  // Streamlit's own text is kept, so that it can be translated again when the language changes.
+  const originals = new WeakMap();
+  const translated = (node, name, shown) => {
+    if (!originals.has(node)) originals.set(node, {});
+    const known = originals.get(node), original = known[name] && known[name].text === shown ? known[name].original : shown;
+    const text = translate(original) ?? original;
+    known[name] = { original, text };
+    return text;
   };
   const own = ".st-key-result_card, .pr-document, .pr-result-head, .pr-heading, textarea, input, script, style";
   const visit = (node) => {
     if (node.nodeType === Node.TEXT_NODE) {
       if (!node.parentElement || node.data.length > 200 || !node.data.trim() || node.parentElement.closest(own)) return;
-      const text = swedish(node.data);
-      if (text && text !== node.data) node.data = text;
+      const text = translated(node, "text", node.data);
+      if (text !== node.data) node.data = text;
     } else if (node.nodeType === Node.ELEMENT_NODE) {
       if (node.closest(".st-key-result_card")) return;
       for (const name of ["aria-label", "title"]) {
-        const text = node.hasAttribute(name) && swedish(node.getAttribute(name));
-        if (text) node.setAttribute(name, text);
+        if (!node.hasAttribute(name)) continue;
+        const shown = node.getAttribute(name), text = translated(node, name, shown);
+        if (text !== shown) node.setAttribute(name, text);
       }
       node.childNodes.forEach(visit);
     }
@@ -680,6 +610,7 @@ if (!window.pixelroom) {
     const plain = (text) => text.trim().replace(/:$/, "").toLowerCase();
     if (heading && !heading.hidden && plain(heading.textContent) === plain(paper.dataset.repeated)) heading.hidden = true;
   };
+  window.pixelroomTranslate = () => visit(document.body);
   visit(document.body);
   hideRepeated();
   new MutationObserver((changes) => {
@@ -690,18 +621,17 @@ if (!window.pixelroom) {
   }).observe(document.body, { subtree: true, childList: true, characterData: true });
 }
 </script>"""
-SYSTEM_TEXTS = {
-    "Close": "Stäng", "Dismiss": "Stäng", "Open": "Öppna", "Clear value": "Rensa", "Clear": "Rensa",
-    "No results": "Inga träffar", "Add files": "Välj fil", "file upload": "Välj dokument", "Upload": "Välj dokument",
-    "Browse files": "Välj dokument", "Connection error": "Anslutningen bröts", "Loading...": "Laddar …", "Error": "Fel",
-    "Drag and drop a file here": "Släpp filen här", "Skip to main content": "Hoppa till innehållet",
-}
 
 
 def apply_page_script() -> None:
-    """Drag and drop on the whole document card, the character counter and Swedish labels."""
-    texts = {english.lower(): swedish for english, swedish in SYSTEM_TEXTS.items()}
-    script = PAGE_SCRIPT.replace("TEXTS", json.dumps(texts, ensure_ascii=False)).replace("MAX_QUESTION", str(MAX_QUESTION))
+    """Drag and drop on the whole document card, the character counter and Streamlit's own labels."""
+    texts = {name: t(f"streamlit.{name}") for name in ("file_type", "file_size", "options", "remove")}
+    texts |= {name: t(f"question_dialog.{name}") for name in ("one_character_left", "characters_left")}
+    texts["labels"] = {english.lower(): text for english, text in text_group("streamlit.labels").items()}
+    texts["language"] = current_language()
+    # "<" could end the script.
+    script = PAGE_SCRIPT.replace("MAX_QUESTION", str(MAX_QUESTION))
+    script = script.replace("TEXTS", json.dumps(texts, ensure_ascii=False).replace("<", "\\u003c"), 1)
     st.html(script, unsafe_allow_javascript=True)
 
 
@@ -743,29 +673,29 @@ def show_brand(large: bool = False) -> None:
 
 
 def show_privacy_info() -> None:
-    with st.container(key="privacy"), st.expander(PRIVACY_TITLE):
-        st.markdown(PRIVACY_TEXT)
+    with st.container(key="privacy"), st.expander(t("privacy.title"), key="privacy_info"):
+        st.markdown(t("privacy.text"))
 
 
 def show_beta_banner() -> None:
     stage = APP_VERSION.partition(" ")[2]  # "Beta Preview"
     # Line breaks in a mailto link must be CRLF.
-    body = quote(FEEDBACK_TEXT.replace("\n", "\r\n"))
+    body = quote(t("beta.email", version=APP_VERSION).replace("\n", "\r\n"))
     link = f"mailto:{FEEDBACK_EMAIL}?subject={quote(FEEDBACK_SUBJECT)}&body={body}"
     st.html(
         f'<div class="pr-beta"><strong>🧪 {escape(stage)}</strong>'
-        '<p>Tack för att du hjälper oss att testa AI Document Assistant.</p>'
-        '<p>Om du upptäcker ett fel eller har ett förbättringsförslag uppskattar vi din återkoppling.</p>'
-        f'<a href="{escape(link)}">💬 Skicka feedback</a></div>'
+        f'<p>{escape(t("beta.thanks"))}</p><p>{escape(t("beta.invitation"))}</p>'
+        f'<a href="{escape(link)}">{escape(t("beta.button"))}</a></div>'
     )
 
 
 def show_steps(current: int, total: int) -> None:
     items = ""
-    for number, label in enumerate(STEPS[:total], start=1):
+    for number, step in enumerate(STEPS[:total], start=1):
         done = number < current
         items += (
-            f'<li{"" if done else " aria-current=step"}><span>{icon("check", width=3) if done else number}</span>{label}</li>'
+            f'<li{"" if done else " aria-current=step"}><span>{icon("check", width=3) if done else number}</span>'
+            f'{escape(t(f"steps.{step}"))}</li>'
         )
     st.html(f'<ol class="pr-steps">{items}</ol>')
 
@@ -776,7 +706,7 @@ def show_heading(title: str, subtitle: str = "", kind: str = "") -> None:
 
 
 def show_document_card(info: dict, action: str = "") -> None:
-    facts = "".join(f'<li>{icon("check", "#a3dc8d", 2.6)}{escape(fact)}</li>' for fact in info["facts"])
+    facts = "".join(f'<li>{icon("check", "#a3dc8d", 2.6)}{escape(fact)}</li>' for fact in document_facts(info))
     badge = f"<em>{escape(action)}</em>" if action else ""
     kind = info["type"]
     color = {"PDF": "#d8342a", "DOCX": "#2b6cb8"}.get(kind, "#4f8f45")
@@ -796,14 +726,14 @@ def show_document_card(info: dict, action: str = "") -> None:
 
 def show_action_card(action: str) -> bool:
     """Show one large card and tell whether it was clicked."""
-    look = ACTIONS[action]
-    slug = look["icon"]
+    slug = ACTIONS[action]
+    title = t(f"actions.{slug}.title")
     with st.container(key=f"card_{slug}"):
         st.html(
-            f'<div class="pr-action"><div class="pr-icon">{icon(slug)}</div><h3>{look["title"]}</h3>'
-            f'<p>{look["text"]}</p><i>{icon("arrow")}</i></div>'
+            f'<div class="pr-action"><div class="pr-icon">{icon(slug)}</div><h3>{escape(title)}</h3>'
+            f'<p>{escape(t(f"actions.{slug}.text"))}</p><i>{icon("arrow")}</i></div>'
         )
-        return st.button(look["title"], key=f"action_card_{slug}", width="stretch")
+        return st.button(title, key=f"action_card_{slug}", width="stretch")
 
 
 BROWSER_BUTTON = st.components.v2.component(
@@ -846,7 +776,7 @@ export default function ({ data, parentElement }) {
       catch (error) { if (["AbortError", "InvalidStateError"].includes(error.name)) return; }
     }
     // No share menu, or it refused the text: the user still gets the text to paste.
-    say(await copy(data.text) ? "Kopierat" : "Använd Spara");
+    say(await copy(data.text) ? data.copied : data.failed);
   };
   return () => clearTimeout(timer);
 }
@@ -856,16 +786,20 @@ export default function ({ data, parentElement }) {
 
 def show_browser_button(kind: str, label: str, title: str, text: str) -> None:
     """Copy or share the text. Without a share menu in the browser, Share copies the text."""
-    BROWSER_BUTTON(data={"kind": kind, "label": label, "title": title, "text": text}, key=f"browser_{kind}")
+    data = {"kind": kind, "label": label, "title": title, "text": text}
+    data |= {"copied": t("result.copied"), "failed": t("result.copy_failed")}
+    BROWSER_BUTTON(data=data, key=f"browser_{kind}")
 
 
 # --------------------------------------------------------------------------
 # Session and navigation
 # --------------------------------------------------------------------------
-# st.session_state holds, until the user uploads another document or chooses "Ny analys":
+# st.session_state holds, until the user uploads another document or chooses "New analysis":
 #   document   what load_document() returned, with the content that the AI reads
 #   file_info  name, type, pages and language for the document card
 #   request    the latest action, and response its result
+#   long_document  a long document that the user has not accepted yet
+# It also holds the language of the app, see assistant/i18n.py.
 
 def go_to(screen: str) -> None:
     st.switch_page(SCREENS[screen])
@@ -888,7 +822,7 @@ def word_page_count(data: bytes) -> int | None:
 
 
 def describe_file(document, name: str, data: bytes) -> dict:
-    """Collect what the document card shows: length, language and type. An unknown fact is never shown."""
+    """Collect what the document card shows: pages, language and type."""
     def known(*fields: str):
         values = (getattr(document, field, None) for field in fields)
         return next((value for value in values if value and str(value).strip().lower() not in MISSING), None)
@@ -927,22 +861,25 @@ def describe_file(document, name: str, data: bytes) -> dict:
         except Exception as error:
             log_error(log, "The language could not be detected", error, logging.INFO)
 
-    if kind == "TXT":
-        length = "Textfil"
-    elif pages:
-        length = "1 sida" if pages == 1 else f"{pages} sidor"
+    return {"name": name, "type": kind, "pages": pages, "language": str(language) if language else ""}
+
+
+def document_facts(info: dict) -> list[str]:
+    """Word the facts about the document: length, language and type. An unknown fact is never shown."""
+    kind, pages = info["type"], info["pages"]
+    if pages and kind != "TXT":
+        length = t("document.one_page") if pages == 1 else t("document.pages", count=pages)
     else:
-        length = {"DOCX": "Word-dokument", "PDF": "PDF-dokument"}.get(kind, "Dokument")
-    facts = [length, swedish_language(str(language)) if language else None, kind]
-    return {"name": name, "type": kind, "facts": [fact for fact in facts if fact]}
+        length = t(f"document.{kind}") if kind in ("TXT", "DOCX", "PDF") else t("document.other")
+    return [fact for fact in (length, language_name(info["language"]), kind) if fact]
 
 
-def save_document(document, name: str, data: bytes) -> None:
+def save_document(document, file_info: dict) -> None:
     """Replace the document in the session. There is only ever one."""
-    for old in ("request", "response"):
+    for old in ("request", "response", "long_document", "long_document_accepted"):
         st.session_state.pop(old, None)
     st.session_state.document = document
-    st.session_state.file_info = describe_file(document, name, data)
+    st.session_state.file_info = file_info
 
 
 def show_upload_error() -> None:
@@ -955,12 +892,17 @@ def receive_document(area: str) -> bool:
 
     Every way to choose a document ends here: the buttons, and a file dropped on the area or the card.
     """
+    if "long_document" in st.session_state:
+        if "long_document_accepted" in st.session_state:
+            save_document(*st.session_state.long_document)
+            return True
+        long_document_dialog()
     # A new key gives an empty upload area after each file, so the next one can be chosen at once.
     attempt = st.session_state.setdefault("upload_attempt", 0)
     with st.container(key=area):
         show_upload_error()
         uploaded = st.file_uploader(
-            "Välj dokument", key=f"{area}_file_{attempt}", type=list(FILE_TYPES),
+            t("upload.choose"), key=f"{area}_file_{attempt}", type=list(FILE_TYPES),
             max_upload_size=MAX_FILE_MB, label_visibility="collapsed",
         )
     if uploaded is None:
@@ -968,21 +910,41 @@ def receive_document(area: str) -> bool:
     st.session_state.upload_attempt = attempt + 1
     data = uploaded.getvalue()
     try:
-        with st.spinner("Läser dokumentet"):
+        with st.spinner(t("upload.reading")):
             document = load_document(uploaded.name, data)
-            save_document(document, uploaded.name, data)
+            file_info = describe_file(document, uploaded.name, data)
     except DocumentError as error:
-        st.session_state.upload_error = swedish_error(error, DOCUMENT_ERRORS, DOCUMENT_ERROR)
+        log_error(log, "The document was not accepted", error, logging.WARNING)
+        st.session_state.upload_error = t(f"errors.document.{error}", size=MAX_FILE_MB)
     except Exception as error:
         log_error(log, "The document could not be loaded", error)
-        st.session_state.upload_error = DOCUMENT_ERROR
+        st.session_state.upload_error = t("errors.document.unreadable")
     else:
-        return True
+        if not document.is_long:
+            save_document(document, file_info)
+            return True
+        st.session_state.long_document = (document, file_info)  # Used only if the user chooses to continue.
     st.rerun()
 
 
+def forget_long_document() -> None:
+    st.session_state.pop("long_document", None)
+
+
+@st.dialog(t("long_document.title"), on_dismiss=forget_long_document)
+def long_document_dialog() -> None:
+    """Ask before a long document is used. Until then, the earlier document stays."""
+    st.write(t("long_document.text"))
+    if st.button(t("long_document.continue"), key="long_continue", type="primary", width="stretch"):
+        st.session_state.long_document_accepted = True
+        st.rerun()
+    if st.button(t("long_document.cancel"), key="long_cancel", width="stretch"):
+        forget_long_document()
+        st.rerun()
+
+
 def start_request(action: str, detail: str = "") -> None:
-    st.session_state.request = Request(action, detail)
+    st.session_state.request = Request(action, detail, ai_language())
     st.session_state.pop("response", None)
     go_to("response")
 
@@ -992,12 +954,13 @@ def start_request(action: str, detail: str = "") -> None:
 # --------------------------------------------------------------------------
 
 def show_upload_page() -> None:
+    show_language_selector()
     show_brand(large=True)
-    show_heading("Hej!", "Vad vill du göra idag?", kind="hello")
+    show_heading(t("start.title"), t("start.subtitle"), kind="hello")
     if receive_document(area="upload"):
         go_to("document")
     formats = ", ".join(str(kind).lstrip(".").upper() for kind in FILE_TYPES)
-    st.html(f'<div class="pr-formats">{escape(formats)} · högst {MAX_FILE_MB} MB</div>')
+    st.html(f'<div class="pr-formats">{escape(t("start.formats", formats=formats, size=MAX_FILE_MB))}</div>')
     show_privacy_info()
     show_beta_banner()
 
@@ -1005,9 +968,9 @@ def show_upload_page() -> None:
 def show_document_page() -> None:
     require("document")
     show_brand()
-    show_heading("Dokument uppladdat")
+    show_heading(t("document.title"))
     show_document_card(st.session_state.file_info)
-    if st.button("Fortsätt", key="continue", type="primary", icon=":material/arrow_forward:",
+    if st.button(t("document.continue"), key="continue", type="primary", icon=":material/arrow_forward:",
                  icon_position="right", width="stretch"):
         go_to("actions")
     if receive_document(area="replace"):
@@ -1018,7 +981,7 @@ def show_action_page() -> None:
     require("document")
     show_brand()
     show_steps(current=3, total=3)
-    show_heading("Vad vill du göra med dokumentet?")
+    show_heading(t("actions.title"))
     show_document_card(st.session_state.file_info)
     selected = None
     with st.container(key="action_grid"):
@@ -1035,61 +998,60 @@ def show_action_page() -> None:
         start_request(selected)
 
 
-@st.dialog("Översätt")
+@st.dialog(t("translate_dialog.title"))
 def translate_dialog() -> None:
     with st.form("translate_form"):
-        language = st.selectbox("Översätt till", TARGET_LANGUAGES, index=None, placeholder="Välj språk",
-                                format_func=lambda name: swedish_language(str(name)))
-        submitted = st.form_submit_button("Översätt", type="primary", width="stretch")
+        language = st.selectbox(t("translate_dialog.label"), TARGET_LANGUAGES, index=None,
+                                placeholder=t("translate_dialog.placeholder"), format_func=language_name)
+        submitted = st.form_submit_button(t("translate_dialog.submit"), type="primary", width="stretch")
     if submitted and language:
         start_request("Translate", language)
     elif submitted:
-        st.error("Välj ett språk först.")
+        st.error(t("translate_dialog.missing"))
 
 
-@st.dialog("Fråga dokumentet")
+@st.dialog(t("question_dialog.title"))
 def question_dialog() -> None:
     with st.form("question_form"):
-        question = st.text_area("Din fråga", placeholder="Till exempel: När måste jag svara?", max_chars=MAX_QUESTION)
-        submitted = st.form_submit_button("Fråga", type="primary", width="stretch")
+        question = st.text_area(t("question_dialog.label"), placeholder=t("question_dialog.placeholder"),
+                                max_chars=MAX_QUESTION)
+        submitted = st.form_submit_button(t("question_dialog.submit"), type="primary", width="stretch")
     if submitted and question.strip():
         start_request("Ask Questions", question.strip())
     elif submitted:
-        st.error("Skriv en fråga först.")
+        st.error(t("question_dialog.missing"))
 
 
 def show_result_page() -> None:
     require("document", "request")
     document, request = st.session_state.document, st.session_state.request
-    look = ACTIONS[request.action]
-    detail = request.detail
-    if request.action == "Translate":
-        detail = swedish_language(detail)
-        detail = detail[:1].lower() + detail[1:]  # Keeps the capital letter in "portugisiska (Brasilien)"
+    slug = ACTIONS[request.action]
+    result = t(f"actions.{slug}.result")
+    detail = language_name(request.detail, in_sentence=True) if request.action == "Translate" else request.detail
     show_brand()
     show_steps(current=4, total=4)
-    # "Här är ..." would be wrong before there is a result. The question is always right to show.
+    # "Here is ..." would be wrong before there is a result. The question is always right to show.
     ready = "response" in st.session_state or request.action == "Ask Questions"
-    intro = f'<p>{escape(look["intro"].replace("{detail}", detail))}</p>' if ready else ""
+    intro = f'<p>{escape(t(f"actions.{slug}.intro", detail=detail))}</p>' if ready else ""
     st.html(
-        f'<div class="pr-result-head"><div class="pr-icon">{icon(look["icon"])}</div><div><h2>{look["result"]}</h2>'
+        f'<div class="pr-result-head"><div class="pr-icon">{icon(slug)}</div><div><h2>{escape(result)}</h2>'
         f'{intro}</div></div>'
     )
-    show_document_card(st.session_state.file_info, look["title"])
+    show_document_card(st.session_state.file_info, t(f"actions.{slug}.title"))
     show_upload_error()  # The upload area is hidden on this page.
 
     if "response" not in st.session_state:
         try:
-            with st.container(key="loading"), st.spinner("Arbetar med dokumentet. Det kan ta en minut."):
+            with st.container(key="loading"), st.spinner(t("result.working")):
                 st.session_state.response = run_request(document, request)
         except Exception as error:
             if isinstance(error, AIError):
                 log_error(log, "Anthropic request failed", error, logging.WARNING)
-                st.error(str(error))  # assistant.ai words these in Swedish.
+                st.error(t(f"errors.ai.{error}"))
             else:
                 log_error(log, "The analysis failed", error)
-                st.error(AI_ERROR)
-            st.button("Försök igen", key="retry", type="primary", width="stretch")
+                st.error(t("errors.ai.unexpected"))
+            st.button(t("result.retry"), key="retry", type="primary", width="stretch")
             show_back_button("secondary", on_click=cancel_request)
             show_new_analysis_button()
             return
@@ -1097,27 +1059,27 @@ def show_result_page() -> None:
 
     response = st.session_state.response
     # A translation is for someone who reads that language, so its own title is in that language too.
-    heading = ui.section_titles(response)["translation"] if request.action == "Translate" else look["result"]
+    heading = ui.translation_title(response) if request.action == "Translate" else result
     title = f"{heading}: {document.name}"
     text = ui.response_text(title, response)
     # apply_page_script() hides the first heading of the response when it only repeats the title above it.
     with st.container(key="result_card"):
-        st.html(f'<div class="pr-paper" data-repeated="{escape(heading)}">{icon("lines", "#14513a")}<b>{look.get("card", look["result"])}</b>'
+        st.html(f'<div class="pr-paper" data-repeated="{escape(heading)}">{icon("lines", "#14513a")}<b>{escape(t(f"actions.{slug}.card"))}</b>'
                 f'{SPARKLES}</div>')
         ui.response_card(response)
     with st.container(key="response_buttons"):
-        show_browser_button("copy", "Kopiera", title, text)
+        show_browser_button("copy", t("result.copy"), title, text)
         st.download_button(
-            "Spara",
+            t("result.save"),
             text.encode("utf-8-sig"),
-            file_name=f"{Path(document.name).stem} - {look['result']}.txt",
+            file_name=f"{Path(document.name).stem} - {result}.txt",
             mime="text/plain",
             key="save",
             icon=":material/download:",
             on_click="ignore",
             width="stretch",
         )
-        show_browser_button("share", "Dela", title, text)
+        show_browser_button("share", t("result.share"), title, text)
         show_new_analysis_button()
     show_back_button("primary")
     # A file dropped on the document card replaces the document here too. The result belongs to the old one.
@@ -1133,14 +1095,15 @@ def cancel_request() -> None:
 
 def show_back_button(kind: str, on_click=None) -> None:
     """Choose another action for the same document. The document stays in the session."""
-    if st.button("Tillbaka", key="back", type=kind, icon=":material/arrow_back:", width="stretch", on_click=on_click):
+    if st.button(t("result.back"), key="back", type=kind, icon=":material/arrow_back:", width="stretch", on_click=on_click):
         go_to("actions")
 
 
 def clear_session() -> None:
-    """Remove the document, its text and the response from the session."""
+    """Remove the document, its text and the response from the session. The language stays."""
     for name in list(st.session_state):
-        if name != "upload_attempt":  # Only a counter. It gives the next upload area a new, empty key.
+        # "upload_attempt" is only a counter. It gives the next upload area a new, empty key.
+        if name not in ("upload_attempt", *STATE_NAMES):
             del st.session_state[name]
 
 
@@ -1148,23 +1111,23 @@ def show_new_analysis_button() -> None:
     """Start over from step 1. Nothing about the old document stays in the session."""
     # The callback runs before the page does. The page then has no document to send to the AI, and require()
     # goes to the start page. With "if st.button(...)" the page would first repeat a request that failed.
-    st.button("Ny analys", key="new_analysis", icon=":material/refresh:", width="stretch", on_click=clear_session)
+    st.button(t("result.new_analysis"), key="new_analysis", icon=":material/refresh:", width="stretch", on_click=clear_session)
 
 
 # --------------------------------------------------------------------------
 # App
 # --------------------------------------------------------------------------
 
-st.set_page_config(page_title=APP_TITLE, page_icon=str(STATIC / "favicon-32.png"), layout="centered")
+st.set_page_config(page_title=t("app.title"), page_icon=str(STATIC / "favicon-32.png"), layout="centered")
 apply_design()
 apply_app_icons()
 apply_page_script()
 
 # Separate pages make the browser's Back button work between the four screens.
 SCREENS = {
-    "welcome": st.Page(show_upload_page, title=APP_TITLE, url_path="welcome", default=True),
-    "document": st.Page(show_document_page, title=APP_TITLE, url_path="document"),
-    "actions": st.Page(show_action_page, title=APP_TITLE, url_path="actions"),
-    "response": st.Page(show_result_page, title=APP_TITLE, url_path="response"),
+    "welcome": st.Page(show_upload_page, title=t("app.title"), url_path="welcome", default=True),
+    "document": st.Page(show_document_page, title=t("app.title"), url_path="document"),
+    "actions": st.Page(show_action_page, title=t("app.title"), url_path="actions"),
+    "response": st.Page(show_result_page, title=t("app.title"), url_path="response"),
 }
 st.navigation(list(SCREENS.values()), position="hidden").run()
