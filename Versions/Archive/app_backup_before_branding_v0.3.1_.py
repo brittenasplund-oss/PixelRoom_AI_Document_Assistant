@@ -1,0 +1,750 @@
+"""PixelRoom AI Document Assistant v0.3."""
+
+import re
+from html import escape
+from io import BytesIO
+from pathlib import Path
+from urllib.parse import quote
+
+import streamlit as st
+
+from assistant import components as ui
+from assistant.ai import TARGET_LANGUAGES, AIError, Request, run_request
+from assistant.documents import FILE_TYPES, MAX_FILE_MB, DocumentError, load_document
+
+# --------------------------------------------------------------------------
+# Texts and icons
+# --------------------------------------------------------------------------
+
+STEPS = ["Välj dokument", "Uppladdat", "Välj åtgärd", "Resultat"]
+
+ICONS = {
+    "summary": '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 9h8M8 13.5h5"/>',
+    "explain": '<path d="M9.5 17.5c0-2-3-3.2-3-7a5.5 5.5 0 0 1 11 0c0 3.8-3 5-3 7zM10 20.500h4'
+               'M12 1v1.500M3.5 4.500l1.2 1M20.5 4.500l-1.2 1M1.5 11H3M21 11h1.5"/>',
+    "translate": '<path d="M2.5 13 6.5 3l4 10M4 9.500h5M12.5 13h9M17 11v2M20 13c-1 4-4 6.5-7 8'
+                 'M14.5 15.500c1.2 2.5 3.5 4.5 6.5 5.500M14 4c2.5 0 4 1 4 3.500M9 20c-2.5 0-4-1-4-3.5"/>',
+    "ask": '<path d="M7 4h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4h-5l-4.5 3.500V17H7a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z'
+           'M8 10.600h.01M12 10.600h.01M16 10.600h.01"/>',
+    "arrow": '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    "check": '<path d="M5 12.500l4.5 4.500L19 7"/>',
+    "lines": '<path d="M3 6h18M3 12h2M9 12h12M3 18h13"/>',
+}
+
+# The keys are the action names that assistant.ai expects. Only the texts are for the screen.
+ACTIONS = {
+    "Summarize": {
+        "icon": "summary", "title": "Sammanfatta", "text": "Få en snabb och tydlig sammanfattning.",
+        "result": "Sammanfattning", "intro": "Här är en kort och tydlig sammanfattning av dokumentet.",
+    },
+    "Explain": {
+        "icon": "explain", "title": "Förklara", "text": "Få en enkel och lättförståelig förklaring.",
+        "result": "Förklaring", "intro": "Här är dokumentet förklarat på ett enkelt sätt.",
+    },
+    "Translate": {
+        "icon": "translate", "title": "Översätt", "text": "Översätt dokumentet till ett annat språk.",
+        "result": "Översättning", "intro": "Dokumentet är översatt till {detail}.",
+    },
+    "Ask Questions": {
+        "icon": "ask", "title": "Fråga", "text": "Ställ egna frågor om dokumentet.",
+        "result": "Svar", "intro": "{detail}",
+    },
+}
+
+LANGUAGES = {
+    "sv": ("Swedish", "Svenska"), "en": ("English", "Engelska"), "no": ("Norwegian", "Norska"),
+    "da": ("Danish", "Danska"), "fi": ("Finnish", "Finska"), "de": ("German", "Tyska"),
+    "fr": ("French", "Franska"), "es": ("Spanish", "Spanska"), "it": ("Italian", "Italienska"),
+    "pt": ("Portuguese", "Portugisiska"), "nl": ("Dutch", "Nederländska"), "pl": ("Polish", "Polska"),
+    "ar": ("Arabic", "Arabiska"), "fa": ("Persian", "Persiska"), "tr": ("Turkish", "Turkiska"),
+    "so": ("Somali", "Somaliska"), "uk": ("Ukrainian", "Ukrainska"), "ru": ("Russian", "Ryska"),
+    "zh": ("Chinese", "Kinesiska"), "ja": ("Japanese", "Japanska"), "ko": ("Korean", "Koreanska"),
+    "hi": ("Hindi", "Hindi"), "el": ("Greek", "Grekiska"), "ro": ("Romanian", "Rumänska"),
+    "hu": ("Hungarian", "Ungerska"), "cs": ("Czech", "Tjeckiska"),
+}
+
+
+def swedish_language(name: str) -> str:
+    """Give the Swedish name of a language code or an English language name."""
+    for code, (english, swedish) in LANGUAGES.items():
+        if name.lower() in (code, english.lower()) or name.lower().startswith(f"{code}-"):
+            return swedish
+    return name
+
+
+# --------------------------------------------------------------------------
+# Design
+# --------------------------------------------------------------------------
+
+def svg_url(svg: str) -> str:
+    return f'url("data:image/svg+xml,{quote(svg)}")'
+
+
+def leaf_branch(stem: str, leaves: list[tuple[int, int, int, float]]) -> str:
+    """Draw a branch. Each leaf is (x, y, angle, scale) and grows to the right from its base."""
+    drawn = "".join(
+        f'<g transform="translate({x} {y}) rotate({angle}) scale({scale})">'
+        '<path d="M0 0C22-34 74-40 122 0 78 32 26 28 0 0z" fill="url(#a)"/>'
+        '<path d="M0 0C40-8 84-8 122 0 78 32 26 28 0 0z" fill="url(#b)"/>'
+        '<path d="M0 0C40-8 84-8 122 0" fill="none" stroke="#b9d3b0" stroke-opacity=".55" stroke-width="1.3"/>'
+        '<path d="M28-4 44-22M52-6 70-24M76-5 92-17M30-3 48 12M56-5 76 9" fill="none" stroke="#c9dfc0"'
+        ' stroke-opacity=".16"/></g>'
+        for x, y, angle, scale in leaves
+    )
+    return svg_url(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><defs>'
+        '<linearGradient id="a" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#3f6348"/>'
+        '<stop offset="1" stop-color="#8fb58a"/></linearGradient>'
+        '<linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7ba37a"/>'
+        '<stop offset="1" stop-color="#345640"/></linearGradient></defs>'
+        f'<path d="{stem}" fill="none" stroke="#55775a" stroke-width="3.5" stroke-linecap="round"/>{drawn}</svg>'
+    )
+
+
+LEAVES_TOP = leaf_branch(
+    "M62-10C66 50 60 100 62 150",
+    [(64, 20, -152, .8), (65, 36, 6, 1.45), (64, 62, 148, .95), (64, 72, 44, 1.2), (62, 142, 72, 1.1)],
+)
+LEAVES_BOTTOM = leaf_branch(
+    "M300 310C268 250 246 214 248 160",
+    [(248, 168, -62, 1.25), (252, 206, -155, 1.2), (270, 250, -58, .8), (268, 250, 178, 1.3), (292, 290, 156, 1.1)],
+)
+UPLOAD_ICON = svg_url(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 240"><defs>'
+    '<linearGradient id="g" x2=".6" y2="1"><stop stop-color="#5d7a68"/><stop offset="1" stop-color="#5d7a68"'
+    ' stop-opacity="0"/></linearGradient></defs>'
+    '<path d="M70 42C20 38-4 76 6 120c12 58 34 112 90 112z" fill="url(#g)"/>'
+    '<path d="M96 8h102l54 54v130a22 22 0 0 1-22 22H96a22 22 0 0 1-22-22V30A22 22 0 0 1 96 8z" fill="#5b7469"'
+    ' stroke="#fbf8ef" stroke-width="12" stroke-linejoin="round"/><path d="M194 8v40a18 18 0 0 0 18 18h40z"'
+    ' fill="#fbf8ef"/><path d="M116 90h90M116 121h90M116 152h42" stroke="#fbf8ef" stroke-width="11"'
+    ' stroke-linecap="round"/><circle cx="244" cy="188" r="47" fill="#a5d8a1"/>'
+    '<path d="M244 210v-42M225 186l19-19 19 19" fill="none" stroke="#0a2a1d" stroke-width="8"'
+    ' stroke-linecap="round" stroke-linejoin="round"/></svg>'
+)
+CHECK_BADGE = svg_url(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#4f9540"/>'
+    '<path d="M6.5 12.500l3.7 3.7 7.3-7.7" fill="none" stroke="#fff" stroke-width="2.2"'
+    ' stroke-linecap="round" stroke-linejoin="round"/></svg>'
+)
+
+CSS = """
+:root {
+    --cream: #fbf8ef; --ink: #06281c; --mint: #a9e08f; --paper: #f5f4e8;
+    --line: rgba(190, 222, 190, .32); --gap: 24px;
+    --button: linear-gradient(180deg, #bdeaa9 0%, #96d587 52%, #7fc274 100%);
+    --glass: linear-gradient(155deg, rgba(104, 158, 118, .38) 0%, rgba(38, 82, 60, .34) 38%, rgba(9, 40, 30, .52) 100%);
+    --shadow: 0 18px 40px rgba(0, 12, 8, .42), inset 0 1px 0 rgba(225, 245, 220, .16);
+    --font: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI",
+        Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Page */
+.stApp {
+    color: var(--cream); font-family: var(--font); color-scheme: dark;
+    background:
+        radial-gradient(60% 50% at 78% 0%, rgba(70, 128, 90, .42), transparent 70%),
+        radial-gradient(60% 45% at 40% 104%, rgba(38, 98, 66, .42), transparent 70%),
+        linear-gradient(160deg, #0b3324 0%, #04211a 48%, #05271c 100%);
+}
+.stApp::before, .stApp::after {
+    content: ""; position: absolute; width: clamp(130px, 21vw, 300px); aspect-ratio: 1;
+    pointer-events: none; background: center / contain no-repeat; filter: drop-shadow(0 12px 14px rgba(0, 10, 6, .4));
+}
+.stApp::before { top: 0; left: 0; background-image: LEAVES_TOP; }
+.stApp::after { right: 0; bottom: 0; background-image: LEAVES_BOTTOM; }
+[data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stHeader"] { background: transparent; }
+[data-testid="stAppViewContainer"] { z-index: 1; }
+[data-testid="stMainBlockContainer"] { max-width: 860px; padding: 40px 24px 72px; }
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap: var(--gap); }
+.stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea, .stApp button { font-family: var(--font); }
+
+/* Brand, steps and headings */
+.pr-brand { text-align: center; line-height: 1.25; }
+.pr-brand img { width: 84px; height: 84px; filter: drop-shadow(0 10px 18px rgba(0, 12, 6, .45)); }
+.pr-brand div { margin-top: 8px; font-size: 23px; }
+.pr-brand h1 { margin: 0; padding: 0; font: 650 30px/1.25 var(--font); color: var(--cream); letter-spacing: -.01em; }
+.pr-brand.large img { width: 112px; height: 112px; }
+
+.pr-steps { display: flex; margin: 4px auto 0 !important; padding: 0 !important; max-width: 700px; list-style: none; }
+.pr-steps li { position: relative; flex: 1; margin: 0 !important; padding: 0 !important; text-align: center; font-size: 16px; }
+.pr-steps li + li::before {
+    content: ""; position: absolute; top: 16px; left: calc(-50% + 26px); right: calc(50% + 26px);
+    height: 3px; border-radius: 3px; background: #6fae6c;
+}
+.pr-steps span {
+    display: grid; place-items: center; width: 34px; height: 34px; margin: 0 auto 8px; border-radius: 50%;
+    background: #97d78a; color: var(--ink); font-weight: 700; font-size: 18px;
+}
+.pr-steps img { width: 20px; height: 20px; }
+.pr-steps li[aria-current] span { background: #b9ec9f; box-shadow: 0 0 16px rgba(170, 240, 140, .6); }
+
+.pr-heading { margin: 12px 0 4px; text-align: center; }
+.pr-heading h2 { margin: 0; padding: 0; font: 680 44px/1.15 var(--font); color: var(--cream); letter-spacing: -.015em; text-wrap: balance; }
+.pr-heading img { display: block; width: 170px; height: 14px; margin: 14px auto 0; }
+.pr-heading.hello h2 { font-size: 76px; line-height: 1; }
+.pr-heading.hello img { width: 190px; margin-top: 10px; }
+.pr-heading p { margin: 16px 0 0; font-size: 32px; line-height: 1.25; }
+
+.pr-icon {
+    display: grid; place-items: center; flex: none; width: 92px; height: 78px; border-radius: 20px; color: #0d3b28;
+    background: linear-gradient(160deg, #e9f6cf, #bfe3a0); box-shadow: 0 8px 18px rgba(0, 14, 8, .3);
+}
+.pr-icon img { width: 50px; height: 50px; }
+.pr-result-head { display: flex; align-items: center; gap: 24px; margin: 8px 0 0; }
+.pr-result-head .pr-icon { width: 84px; height: 84px; }
+.pr-result-head h2 { margin: 0; padding: 0; font: 680 40px/1.15 var(--font); color: var(--cream); letter-spacing: -.015em; }
+.pr-result-head p { margin: 6px 0 0; font-size: 19px; line-height: 1.4; overflow-wrap: anywhere; }
+
+/* Document card */
+.pr-document {
+    position: relative; display: flex; align-items: center; gap: 32px; padding: 30px 40px; border-radius: 32px;
+    border: 1px solid var(--line); background: var(--glass); box-shadow: var(--shadow);
+}
+.pr-document > img { flex: none; width: 82px; height: 98px; filter: drop-shadow(0 8px 12px rgba(0, 12, 8, .35)); }
+.pr-document > div { flex: 1; min-width: 0; padding-left: 32px; border-left: 1px solid rgba(190, 222, 190, .3); }
+.pr-document strong { display: block; font-size: 29px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.pr-document ul { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 12px 0 0; padding: 0 !important; list-style: none; }
+.pr-document li { display: flex; align-items: center; gap: 9px; margin: 0 !important; padding: 0 !important; font-size: 19px; }
+.pr-document li img { width: 23px; height: 23px; }
+.pr-document em {
+    align-self: flex-start; padding: 7px 18px; border-radius: 99px; background: var(--button);
+    color: var(--ink); font-style: normal; font-weight: 650; font-size: 17px;
+}
+
+/* Buttons */
+.stApp .stButton button, .stApp .stDownloadButton button, [role="dialog"] .stFormSubmitButton button {
+    min-height: 60px; border: 1px solid var(--line); border-radius: 20px; background: var(--glass);
+    color: var(--cream); box-shadow: 0 8px 20px rgba(0, 12, 8, .28); transition: filter .15s, transform .15s;
+}
+.stApp .stButton button p, .stApp .stDownloadButton button p { font-size: 18px; }
+.stApp .stButton button:hover, .stApp .stDownloadButton button:hover, [role="dialog"] .stFormSubmitButton button:hover {
+    filter: brightness(1.08); border-color: #b9ddb0; color: var(--cream);
+}
+.stApp .stButton button:active, .stApp .stDownloadButton button:active { transform: translateY(1px); }
+.stApp button:focus-visible { outline: 3px solid #dff6c9; outline-offset: 3px; }
+.stApp .stButton button[kind="primary"], [role="dialog"] .stFormSubmitButton button {
+    min-height: 76px; border: 0; border-radius: 99px; background: var(--button); color: var(--ink);
+    box-shadow: 0 14px 28px rgba(0, 12, 8, .4), inset 0 1px 0 rgba(255, 255, 255, .55);
+}
+.stApp .stButton button[kind="primary"]:hover, [role="dialog"] .stFormSubmitButton button:hover { color: var(--ink); }
+.stApp .stButton button[kind="primary"] p { font-size: 28px; font-weight: 650; }
+.stApp .stButton button[kind="primary"] [data-testid="stIconMaterial"] { font-size: 32px; width: 32px; height: 32px; }
+.stApp .stButton button[kind="tertiary"] { min-height: 44px; border: 0; background: none; box-shadow: none; }
+.stApp .stButton button[kind="tertiary"] p { text-decoration: underline; text-underline-offset: 4px; }
+.st-key-continue, .st-key-back, .st-key-retry { width: 100%; max-width: 480px; margin: 20px auto 0; }
+.st-key-change_document { margin: 0 auto; }
+
+.stApp button:has([data-testid="stIconMaterial"]) span:has(> span [data-testid="stIconMaterial"]) { gap: 10px; }
+.st-key-response_buttons [data-testid="stIconMaterial"], .st-key-new_analysis [data-testid="stIconMaterial"] { font-size: 23px; width: 23px; height: 23px; }
+.st-key-new_analysis { width: 100%; max-width: 480px; margin: 0 auto; }
+
+/* Upload panel: the whole panel is the drop area */
+.st-key-upload { max-width: 700px; margin: 0 auto; }
+.st-key-upload [data-testid="stFileUploaderDropzone"] {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: auto;
+    padding: 52px 32px 40px; border: 1px solid var(--line); border-radius: 52px;
+    background: var(--glass); box-shadow: var(--shadow); color: var(--cream); cursor: pointer;
+}
+.st-key-upload [data-testid="stFileUploaderDropzone"]:hover { border-color: #b9ddb0; }
+.st-key-upload [data-testid="stFileUploaderDropzone"]::before {
+    content: ""; width: 230px; height: 184px; background: UPLOAD_ICON center / contain no-repeat;
+    filter: drop-shadow(0 12px 16px rgba(0, 12, 8, .35));
+}
+.st-key-upload [data-testid="stFileUploaderDropzone"] > span { width: 100%; max-width: 520px; margin-top: 32px; }
+.st-key-upload [data-testid="stFileUploaderDropzone"] button {
+    width: 100%; min-height: 96px; border: 0; border-radius: 99px; background: var(--button); color: var(--ink);
+    box-shadow: 0 14px 28px rgba(0, 12, 8, .4), inset 0 1px 0 rgba(255, 255, 255, .55);
+}
+.st-key-upload [data-testid="stFileUploaderDropzone"] button:hover { filter: brightness(1.06); }
+.st-key-upload [data-testid="stFileUploaderDropzone"] button > * { display: none; }
+.st-key-upload [data-testid="stFileUploaderDropzone"] button::after { content: "Välj dokument"; font-size: 36px; font-weight: 650; }
+.st-key-upload [data-testid="stFileUploaderDropzone"]::after { content: "eller dra dokumentet hit."; order: 1; margin-top: 24px; font-size: 25px; }
+.st-key-upload [data-testid="stFileUploaderDropzoneInstructions"] { display: none; }
+.pr-formats { text-align: center; font-size: 16px; color: #bcd0c0; }
+
+/* Action cards: an invisible button covers each card */
+.st-key-action_grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
+.st-key-action_grid > * { width: 100%; min-width: 0; height: 100%; }
+[class*="st-key-card_"] { position: relative; height: 100%; }
+[class*="st-key-card_"] > .stElementContainer:first-child, [class*="st-key-card_"] .stHtml { height: 100%; }
+.pr-action {
+    position: relative; height: 100%; padding: 28px 84px 30px 36px; border-radius: 36px; border: 1px solid rgba(160, 212, 150, .5);
+    background: var(--glass); box-shadow: var(--shadow); transition: transform .18s, border-color .18s;
+}
+.pr-action h3 { margin: 18px 0 6px; padding: 0; font: 670 34px/1.2 var(--font); color: var(--cream); letter-spacing: -.01em; }
+.pr-action p { margin: 0; font-size: 20px; line-height: 1.4; }
+.pr-action > i {
+    position: absolute; right: 26px; bottom: 28px; display: grid; place-items: center; width: 40px; height: 40px;
+    border-radius: 50%; background: #c3e8a8; color: var(--ink);
+}
+.pr-action > i img { width: 24px; height: 24px; }
+[class*="st-key-action_card_"] { position: absolute; inset: 0; z-index: 2; }
+[class*="st-key-action_card_"] .stButton { height: 100%; }
+.stApp [class*="st-key-action_card_"] .stButton button { width: 100%; height: 100%; border: 0; border-radius: 36px; background: none; box-shadow: none; }
+[class*="st-key-action_card_"] button > * { opacity: 0; }
+[class*="st-key-card_"]:hover .pr-action { transform: translateY(-3px); border-color: #c3e8a8; }
+
+/* Result */
+.st-key-result_card { position: relative; gap: 16px; padding: 34px 40px 38px; border-radius: 36px; background: linear-gradient(165deg, #faf8ee, #eeefdf); box-shadow: 0 20px 44px rgba(0, 12, 8, .45); color-scheme: light; }
+.st-key-result_card, .st-key-result_card * { color: #0b1a13; }
+.st-key-result_card [data-testid="stVerticalBlock"] { padding: 0; border: 0; background: none; box-shadow: none; }
+.st-key-result_card p, .st-key-result_card li { font-size: 19px; line-height: 1.5; overflow-wrap: anywhere; }
+.st-key-result_card ul { margin: 0; padding: 0; list-style: none; }
+.st-key-result_card ul li { margin: 0 0 14px; padding: 0 0 0 40px; background: CHECK_BADGE 0 1px / 27px no-repeat; }
+.pr-paper { display: flex; align-items: center; gap: 16px; }
+.pr-paper b { flex: 1; font-size: 30px; font-weight: 680; letter-spacing: -.01em; }
+.pr-paper img { width: 38px; height: 38px; }
+.st-key-response_buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 8px; }
+.st-key-response_buttons > * { width: 100%; min-width: 0; }
+
+/* Loading and messages */
+.st-key-loading { padding: 44px 32px; border-radius: 32px; border: 1px solid var(--line); background: var(--glass); box-shadow: var(--shadow); }
+.stApp .stSpinner > div { justify-content: center; color: var(--cream); font-size: 20px; }
+.stApp .stSpinner i, .stApp .stSpinner [data-testid="stSpinnerIcon"] { border-color: #b9ec9f rgba(185, 236, 159, .25) rgba(185, 236, 159, .25) !important; }
+[data-testid="stAlertContainer"] { border-radius: 20px; background: #f9e6df; }
+[data-testid="stAlertContainer"], [data-testid="stAlertContainer"] * { color: #6b1a10; }
+
+/* Dialogs */
+div:has(> [role="dialog"]) { border-radius: 32px !important; background: transparent !important; }
+[role="dialog"] .stSelectbox [role="group"], [role="dialog"] .stTextArea div:has(> textarea) { border-color: #a9e08f !important; }
+[role="dialog"] { border: 1px solid var(--line); border-radius: 32px !important; background: linear-gradient(160deg, #1b4a36, #08291e) !important; color: var(--cream); color-scheme: dark; }
+[role="dialog"] h2, [role="dialog"] h2 *, [role="dialog"] label, [role="dialog"] label *, [role="dialog"] > button { color: var(--cream) !important; }
+[role="dialog"] [data-testid="stForm"] { padding: 0; border: 0; }
+[role="dialog"] input, [role="dialog"] textarea { color: var(--ink) !important; -webkit-text-fill-color: var(--ink); caret-color: var(--ink); font-size: 18px; }
+[role="dialog"] input::placeholder, [role="dialog"] textarea::placeholder { color: #5a6f63 !important; -webkit-text-fill-color: #5a6f63; }
+[role="dialog"] [data-baseweb], [role="dialog"] .stSelectbox [role="group"], [role="dialog"] .stTextArea div:has(> textarea), [role="dialog"] textarea { background-color: var(--paper) !important; }
+[role="dialog"] .stSelectbox svg { color: var(--ink); }
+[role="dialog"] .stFormSubmitButton button { min-height: 62px; }
+[role="dialog"] .stFormSubmitButton button p { font-size: 22px; font-weight: 650; }
+[role="dialog"] [data-testid="InputInstructions"] { color: #4a5f53; }
+
+@media (max-width: 640px) {
+    :root { --gap: 16px; }
+    [data-testid="stMainBlockContainer"] { padding: 28px 18px 96px; }
+    .pr-brand img { width: 60px; height: 60px; }
+    .pr-brand div { margin-top: 6px; font-size: 18px; }
+    .pr-brand h1 { font-size: 22px; }
+    .pr-brand.large img { width: 76px; height: 76px; }
+    .stApp::before, .stApp::after { width: 104px; }
+    .pr-steps li { font-size: 12px; white-space: nowrap; }
+    .pr-heading h2 { font-size: 31px; }
+    .pr-heading img { width: 110px; height: 10px; margin-top: 10px; }
+    .pr-heading.hello h2 { font-size: 54px; }
+    .pr-heading.hello img { width: 130px; }
+    .pr-heading p { font-size: 24px; }
+    .pr-result-head { gap: 16px; }
+    .pr-result-head .pr-icon { width: 60px; height: 60px; border-radius: 16px; }
+    .pr-result-head .pr-icon img { width: 36px; height: 36px; }
+    .pr-result-head h2 { font-size: 29px; }
+    .pr-result-head p { font-size: 16px; }
+    .pr-document { gap: 14px; padding: 20px 16px; border-radius: 26px; }
+    .pr-document > img { width: 54px; height: 65px; }
+    .pr-document > div { padding-left: 14px; }
+    .pr-document strong { font-size: 21px; }
+    .pr-document ul { gap: 4px 10px; margin-top: 8px; }
+    .pr-document li { gap: 3px; font-size: 14px; }
+    .pr-document li img { width: 15px; height: 15px; }
+    .pr-document em { position: absolute; top: 16px; right: 16px; padding: 5px 14px; font-size: 14px; }
+    .pr-document:has(em) strong { padding-right: 104px; }
+    .st-key-upload [data-testid="stFileUploaderDropzone"] { padding: 36px 20px 30px; border-radius: 36px; }
+    .st-key-upload [data-testid="stFileUploaderDropzone"]::before { width: 150px; height: 120px; }
+    .st-key-upload [data-testid="stFileUploaderDropzone"] > span { margin-top: 24px; }
+    .st-key-upload [data-testid="stFileUploaderDropzone"] button { min-height: 68px; }
+    .st-key-upload [data-testid="stFileUploaderDropzone"] button::after { font-size: 25px; }
+    .st-key-upload [data-testid="stFileUploaderDropzone"]::after { margin-top: 18px; font-size: 18px; }
+    .pr-action { padding: 18px 16px 62px; border-radius: 26px; }
+    .pr-action .pr-icon { width: 58px; height: 50px; border-radius: 14px; }
+    .pr-action .pr-icon img { width: 34px; height: 34px; }
+    .pr-action h3 { margin-top: 12px; font-size: 21px; }
+    .pr-action p { font-size: 15px; }
+    .pr-action > i { right: 16px; bottom: 16px; width: 32px; height: 32px; }
+    .pr-action > i img { width: 20px; height: 20px; }
+    .stApp .stButton button[kind="primary"] { min-height: 64px; }
+    .stApp .stButton button[kind="primary"] p { font-size: 23px; }
+    .st-key-continue, .st-key-back, .st-key-retry { margin-top: 10px; }
+    .st-key-result_card { padding: 24px 20px 26px; border-radius: 28px; }
+    .st-key-result_card p, .st-key-result_card li { font-size: 17px; }
+    .pr-paper b { font-size: 24px; }
+    .pr-paper img { width: 30px; height: 30px; }
+    .st-key-response_buttons { grid-template-columns: 1fr 1fr; gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .stApp *, .stApp { transition: none !important; } }
+"""
+
+
+def apply_design() -> None:
+    css = CSS
+    for name, value in {"LEAVES_TOP": LEAVES_TOP, "LEAVES_BOTTOM": LEAVES_BOTTOM,
+                        "UPLOAD_ICON": UPLOAD_ICON, "CHECK_BADGE": CHECK_BADGE}.items():
+        css = css.replace(name, value)
+    st.html(f"<style>{css}</style>")
+
+
+# --------------------------------------------------------------------------
+# Reusable parts of the screens
+# --------------------------------------------------------------------------
+
+def picture(svg: str, alt: str = "") -> str:
+    """Turn an SVG into an image. st.html() removes SVG that is written directly in the page."""
+    svg = svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1)
+    return f'<img alt="{alt}" src="data:image/svg+xml,{quote(svg)}">'
+
+
+def icon(name: str, color: str = "#0d3b28", width: float = 2) -> str:
+    return picture(
+        f'<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="{width}" stroke-linecap="round"'
+        f' stroke-linejoin="round">{ICONS[name]}</svg>'
+    )
+
+
+SWOOSH = picture(
+    '<svg viewBox="0 0 170 14" preserveAspectRatio="none"><path d="M4 10Q85-2 166 9" fill="none"'
+    ' stroke="#93d08a" stroke-width="5" stroke-linecap="round"/></svg>'
+)
+SPARKLES = picture(
+    '<svg viewBox="0 0 24 24" fill="#14513a"><path d="M9 4c1 5 3 7 8 8-5 1-7 3-8 8-1-5-3-7-8-8 5-1 7-3 8-8z'
+    'M19 2c.4 2.3 1.2 3.1 3.5 3.500C20.2 5.9 19.4 6.7 19 9c-.4-2.3-1.2-3.1-3.5-3.5'
+    'C17.8 5.1 18.6 4.3 19 2zM19 15c.4 2.3 1.2 3.1 3.5 3.5-2.3.4-3.1 1.2-3.5 3.5'
+    '-.4-2.3-1.2-3.1-3.5-3.5 2.3-.4 3.1-1.2 3.5-3.500z"/></svg>'
+)
+LOGO = picture(
+    '<svg viewBox="0 0 180 180"><defs><linearGradient id="a" x1=".2" x2=".7" y2="1"><stop stop-color="#8cc665"/>'
+    '<stop offset=".55" stop-color="#4c9a35"/><stop offset="1" stop-color="#2f7a26"/></linearGradient>'
+    '<clipPath id="b"><rect width="180" height="180" rx="42"/></clipPath></defs>'
+    '<g clip-path="url(#b)"><rect width="180" height="180" fill="url(#a)"/>'
+    '<path d="M102-2h38C96 46 62 108 50 182H39C44 112 66 52 102-2z" fill="#fbf8ef"/>'
+    '<path d="M24 132C62 92 120 64 182 62v26C128 86 72 102 24 132z" fill="#fbf8ef"/></g></svg>',
+    alt="PixelRoomDesign",
+)
+
+
+def show_brand(large: bool = False) -> None:
+    st.html(
+        f'<div class="pr-brand{" large" if large else ""}">{LOGO}'
+        '<div>PixelRoomDesign</div><h1>AI Document Assistant</h1></div>'
+    )
+
+
+def show_steps(current: int, total: int) -> None:
+    items = ""
+    for number, label in enumerate(STEPS[:total], start=1):
+        done = number < current
+        items += (
+            f'<li{"" if done else " aria-current=step"}><span>{icon("check", width=3) if done else number}</span>{label}</li>'
+        )
+    st.html(f'<ol class="pr-steps">{items}</ol>')
+
+
+def show_heading(title: str, subtitle: str = "", kind: str = "") -> None:
+    text = f"<p>{escape(subtitle)}</p>" if subtitle else ""
+    st.html(f'<div class="pr-heading {kind}"><h2>{escape(title)}</h2>{SWOOSH}{text}</div>')
+
+
+def show_document_card(info: dict, action: str = "") -> None:
+    facts = "".join(f'<li>{icon("check", "#a3dc8d", 2.6)}{escape(fact)}</li>' for fact in info["facts"])
+    badge = f"<em>{escape(action)}</em>" if action else ""
+    kind = info["type"]
+    color = {"PDF": "#d8342a", "DOCX": "#2b6cb8"}.get(kind, "#4f8f45")
+    file_icon = picture(
+        '<svg viewBox="0 0 100 120">'
+        '<path d="M10 0h48l42 40v70a10 10 0 0 1-10 10H10a10 10 0 0 1-10-10V10A10 10 0 0 1 10 0z" fill="#efeeea"/>'
+        '<path d="M58 0v30a10 10 0 0 0 10 10h32z" fill="#cfcfc9"/>'
+        f'<rect x="12" y="62" width="76" height="42" rx="8" fill="{color}"/><text x="50" y="92" text-anchor="middle"'
+        f' font-family="Arial, sans-serif" font-weight="700" font-size="{26 if len(kind) < 4 else 21}" fill="#fff">'
+        f'{escape(kind)}</text></svg>'
+    )
+    st.html(
+        f'<div class="pr-document">{file_icon}<div><strong>{escape(info["name"])}</strong><ul>{facts}</ul></div>'
+        f'{badge}</div>'
+    )
+
+
+def show_action_card(action: str) -> bool:
+    """Show one large card and tell whether it was clicked."""
+    look = ACTIONS[action]
+    slug = look["icon"]
+    with st.container(key=f"card_{slug}"):
+        st.html(
+            f'<div class="pr-action"><div class="pr-icon">{icon(slug)}</div><h3>{look["title"]}</h3>'
+            f'<p>{look["text"]}</p><i>{icon("arrow")}</i></div>'
+        )
+        return st.button(look["title"], key=f"action_card_{slug}", width="stretch")
+
+
+BROWSER_BUTTON = st.components.v2.component(
+    "pixelroom_browser_button",
+    html='<button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"></svg><span aria-live="polite"></span></button>',
+    css="""
+button { box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+    height: 60px; padding: 0 8px; border: 1px solid rgba(190, 222, 190, .32); border-radius: 20px; cursor: pointer;
+    color: #fbf8ef; background: linear-gradient(155deg, rgba(104, 158, 118, .38), rgba(38, 82, 60, .34) 38%, rgba(9, 40, 30, .52));
+    box-shadow: 0 8px 20px rgba(0, 12, 8, .28); font: 400 18px "SF Pro Display", -apple-system, BlinkMacSystemFont,
+    "Segoe UI Variable Display", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif; }
+button:hover { filter: brightness(1.08); border-color: #b9ddb0; }
+button:focus-visible { outline: 3px solid #dff6c9; outline-offset: 3px; }
+svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+""",
+    js="""
+const icons = {
+  copy: '<rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.500A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.500v8A2.5 2.5 0 0 0 5.5 16H8"/>',
+  share: '<circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.700l7.4-4.400M8.3 13.300l7.4 4.4"/>',
+};
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (error) { /* Older or http pages */ }
+  const area = document.createElement("textarea");
+  area.value = text; area.style.position = "fixed"; area.style.opacity = "0";
+  document.body.append(area); area.select();
+  const done = document.execCommand("copy"); area.remove(); return done;
+}
+export default function ({ data, parentElement }) {
+  const button = parentElement.querySelector("button"), label = button.querySelector("span");
+  button.querySelector("svg").innerHTML = icons[data.kind];
+  label.textContent = data.label;
+  const say = (message) => { label.textContent = message; setTimeout(() => { label.textContent = data.label; }, 2000); };
+  button.onclick = async () => {
+    if (data.kind === "share" && navigator.share) {
+      try { await navigator.share({ title: data.title, text: data.text }); return; }
+      catch (error) { if (error.name === "AbortError") return; }
+    }
+    say(await copy(data.text) ? "Kopierat" : "Gick inte");
+  };
+}
+""",
+)
+
+
+def show_browser_button(kind: str, label: str, title: str, text: str) -> None:
+    """Copy or share the text. Without a share menu in the browser, Share copies the text."""
+    BROWSER_BUTTON(data={"kind": kind, "label": label, "title": title, "text": text}, key=f"browser_{kind}")
+
+
+# --------------------------------------------------------------------------
+# Session and navigation
+# --------------------------------------------------------------------------
+# st.session_state holds, until the user uploads another document:
+#   document   what load_document() returned, with the content that the AI reads
+#   file_info  name, type, pages and language for the document card
+#   request    the latest action, and response its result
+
+def go_to(screen: str) -> None:
+    st.switch_page(SCREENS[screen])
+
+
+def require(*names: str) -> None:
+    """Go to the right step when a screen is opened without the data it needs."""
+    if "document" not in st.session_state:
+        go_to("welcome")
+    if any(name not in st.session_state for name in names):
+        go_to("actions")
+
+
+def describe_file(document, name: str, data: bytes) -> dict:
+    """Collect what the document card shows. A fact that cannot be found is left out."""
+    def known(*fields: str):
+        return next((value for field in fields if (value := getattr(document, field, None))), None)
+
+    kind = Path(name).suffix.lstrip(".").upper()
+    pages = known("page_count", "pages", "num_pages", "n_pages", "pages_count")
+    if isinstance(pages, (list, tuple)):
+        pages = len(pages)
+    language = known("language", "language_name", "detected_language", "lang")
+    text = known("text", "content", "full_text")
+    if kind == "PDF" and not (pages and (language or text)):
+        try:
+            from pypdf import PdfReader
+
+            reader = PdfReader(BytesIO(data))
+            pages = pages or len(reader.pages)
+            text = text or "\n".join(page.extract_text() for page in reader.pages[:3])
+        except Exception:  # The card is only information. The document itself is already loaded.
+            pass
+    if not language and isinstance(text, str) and len(text.strip()) > 40:
+        try:
+            from langdetect import DetectorFactory, detect
+
+            DetectorFactory.seed = 0
+            language = detect(text[:5000])
+        except Exception:
+            pass
+
+    facts = []
+    if pages:
+        number = re.search(r"\d+", str(pages))
+        facts.append(f"{number[0]} {'sida' if number[0] == '1' else 'sidor'}" if number else str(pages))
+    if language:
+        facts.append(swedish_language(str(language)))
+    facts.append(kind)
+    return {"name": name, "type": kind, "facts": facts}
+
+
+def save_document(document, name: str, data: bytes) -> None:
+    """Replace the document in the session. There is only ever one."""
+    for old in ("request", "response"):
+        st.session_state.pop(old, None)
+    st.session_state.document = document
+    st.session_state.file_info = describe_file(document, name, data)
+
+
+def start_request(action: str, detail: str = "") -> None:
+    st.session_state.request = Request(action, detail)
+    st.session_state.pop("response", None)
+    go_to("response")
+
+
+# --------------------------------------------------------------------------
+# Screens
+# --------------------------------------------------------------------------
+
+def show_upload_page() -> None:
+    show_brand(large=True)
+    show_heading("Hej!", "Vad vill du göra idag?", kind="hello")
+    if error := st.session_state.pop("upload_error", None):
+        st.error(error)
+    # A new key gives an empty upload area after a file that could not be used.
+    attempt = st.session_state.setdefault("upload_attempt", 0)
+    with st.container(key="upload"):
+        uploaded = st.file_uploader(
+            "Välj dokument", key=f"file_{attempt}", type=list(FILE_TYPES),
+            max_upload_size=MAX_FILE_MB, label_visibility="collapsed",
+        )
+    formats = ", ".join(str(kind).lstrip(".").upper() for kind in FILE_TYPES)
+    st.html(f'<div class="pr-formats">{escape(formats)} · högst {MAX_FILE_MB} MB</div>')
+    if uploaded is None:
+        return
+    data = uploaded.getvalue()
+    try:
+        with st.spinner("Läser dokumentet"):
+            document = load_document(uploaded.name, data)
+            save_document(document, uploaded.name, data)
+    except DocumentError as error:
+        st.session_state.upload_error = str(error)
+        st.session_state.upload_attempt = attempt + 1
+        st.rerun()
+    go_to("document")
+
+
+def show_document_page() -> None:
+    require("document")
+    show_brand()
+    show_heading("Dokument uppladdat")
+    show_document_card(st.session_state.file_info)
+    if st.button("Fortsätt", key="continue", type="primary", icon=":material/arrow_forward:",
+                 icon_position="right", width="stretch"):
+        go_to("actions")
+
+
+def show_action_page() -> None:
+    require("document")
+    show_brand()
+    show_steps(current=3, total=3)
+    show_heading("Vad vill du göra med dokumentet?")
+    show_document_card(st.session_state.file_info)
+    selected = None
+    with st.container(key="action_grid"):
+        for action in ACTIONS:
+            if show_action_card(action):
+                selected = action
+    if st.button("Välj ett annat dokument", key="change_document", type="tertiary"):
+        go_to("welcome")
+    if selected == "Translate":
+        translate_dialog()
+    elif selected == "Ask Questions":
+        question_dialog()
+    elif selected:
+        start_request(selected)
+
+
+@st.dialog("Översätt")
+def translate_dialog() -> None:
+    with st.form("translate_form"):
+        language = st.selectbox("Översätt till", TARGET_LANGUAGES, index=None, placeholder="Välj språk",
+                                format_func=lambda name: swedish_language(str(name)))
+        submitted = st.form_submit_button("Översätt", type="primary", width="stretch")
+    if submitted and language:
+        start_request("Translate", language)
+    elif submitted:
+        st.error("Välj ett språk först.")
+
+
+@st.dialog("Fråga dokumentet")
+def question_dialog() -> None:
+    with st.form("question_form"):
+        question = st.text_area("Din fråga", placeholder="Till exempel: När måste jag svara?", max_chars=1000)
+        submitted = st.form_submit_button("Fråga", type="primary", width="stretch")
+    if submitted and question.strip():
+        start_request("Ask Questions", question.strip())
+    elif submitted:
+        st.error("Skriv en fråga först.")
+
+
+def show_result_page() -> None:
+    require("document", "request")
+    document, request = st.session_state.document, st.session_state.request
+    look = ACTIONS[request.action]
+    detail = swedish_language(request.detail).lower() if request.action == "Translate" else request.detail
+    show_brand()
+    show_steps(current=4, total=4)
+    st.html(
+        f'<div class="pr-result-head"><div class="pr-icon">{icon(look["icon"])}</div><div><h2>{look["result"]}</h2>'
+        f'<p>{escape(look["intro"].replace("{detail}", detail))}</p></div></div>'
+    )
+    show_document_card(st.session_state.file_info, look["title"])
+
+    if "response" not in st.session_state:
+        try:
+            with st.container(key="loading"), st.spinner("Arbetar med dokumentet. Det kan ta en minut."):
+                st.session_state.response = run_request(document, request)
+        except AIError as error:
+            st.error(str(error))
+            st.button("Försök igen", key="retry", type="primary", width="stretch")
+            show_new_analysis_button()
+            return
+        st.rerun()
+
+    response = st.session_state.response
+    title = f"{look['result']}: {document.name}"
+    text = ui.response_text(title, response)
+    with st.container(key="result_card"):
+        st.html(f'<div class="pr-paper">{icon("lines", "#14513a")}<b>{look["result"]}</b>{SPARKLES}</div>')
+        ui.response_card(response)
+    with st.container(key="response_buttons"):
+        show_browser_button("copy", "Kopiera", title, text)
+        st.download_button(
+            "Spara",
+            text.encode("utf-8-sig"),
+            file_name=f"{Path(document.name).stem} - {look['result']}.txt",
+            mime="text/plain",
+            key="save",
+            icon=":material/download:",
+            on_click="ignore",
+            width="stretch",
+        )
+        show_browser_button("share", "Dela", title, text)
+        show_new_analysis_button()
+    if st.button("Tillbaka", key="back", type="primary", icon=":material/arrow_back:", width="stretch"):
+        go_to("actions")
+
+
+def show_new_analysis_button() -> None:
+    """Choose a new action for the same document. The document stays in the session."""
+    if st.button("Ny analys", key="new_analysis", icon=":material/refresh:", width="stretch"):
+        for name in ("request", "response"):
+            st.session_state.pop(name, None)
+        go_to("actions")
+
+
+# --------------------------------------------------------------------------
+# App
+# --------------------------------------------------------------------------
+
+st.set_page_config(page_title="AI Document Assistant", page_icon=":material/description:", layout="centered")
+apply_design()
+
+# Separate pages make the browser's Back button work between the four screens.
+SCREENS = {
+    "welcome": st.Page(show_upload_page, title="AI Document Assistant", url_path="welcome", default=True),
+    "document": st.Page(show_document_page, title="Dokument uppladdat", url_path="document"),
+    "actions": st.Page(show_action_page, title="Välj åtgärd", url_path="actions"),
+    "response": st.Page(show_result_page, title="Resultat", url_path="response"),
+}
+st.navigation(list(SCREENS.values()), position="hidden").run()

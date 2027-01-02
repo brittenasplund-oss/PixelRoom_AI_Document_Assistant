@@ -1,0 +1,7 @@
+streamlit>=1.69,<2
+anthropic>=2.25,<3
+pydantic>=2
+pypdf>=6
+cryptography>=42
+python-docx>=1.2
+langdetect>=1.0.9

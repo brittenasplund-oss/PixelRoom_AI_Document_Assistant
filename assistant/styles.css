@@ -1,0 +1,157 @@
+/* Page */
+[data-testid="stMainBlockContainer"] { max-width: 46rem; padding: 2rem 1.25rem 3rem; }
+[data-testid="stHeader"] { background: transparent; }
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap: 1.5rem; }
+
+.pr-brand { display: flex; justify-content: center; align-items: center; min-height: 2.5rem; }
+.pr-brand span { font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; color: var(--pr-green); }
+.pr-brand img { height: 2.5rem; width: auto; }
+
+.pr-heading { text-align: center; margin: 0.5rem auto; }
+.pr-heading h1 {
+  font-size: clamp(1.875rem, 1.4rem + 2vw, 2.75rem); line-height: 1.12; font-weight: 650;
+  letter-spacing: -0.03em; margin: 0; padding: 0; color: var(--pr-text); text-wrap: balance;
+}
+.pr-heading p {
+  font-size: 1.125rem; line-height: 1.55; color: var(--pr-muted);
+  margin: 0.875rem auto 0; max-width: 34rem; text-wrap: pretty;
+}
+
+/* Cards */
+.pr-card {
+  background: var(--pr-surface); border: 1px solid var(--pr-line); border-radius: var(--pr-radius);
+  box-shadow: var(--pr-shadow); padding: clamp(1.25rem, 4vw, 2rem);
+}
+.pr-document-head { display: flex; align-items: center; gap: 1rem; }
+.pr-file-icon { width: 2.5rem; height: 2.5rem; background: var(--pr-green); }
+.pr-document-head h2 {
+  font-size: 1.25rem; line-height: 1.35; font-weight: 600; margin: 0; padding: 0;
+  overflow-wrap: anywhere; min-width: 0;
+}
+.pr-details { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem 1.5rem; margin: 1.5rem 0 0; }
+.pr-details, .pr-details dt, .pr-details dd { margin-inline: 0 !important; padding: 0 !important; }
+.pr-details dt { font-size: 0.9375rem; color: var(--pr-muted); font-weight: 400; }
+.pr-details dd { font-size: 1.0625rem; font-weight: 550; margin: 0.125rem 0 0; }
+
+/* Buttons */
+.stButton button, .stDownloadButton button, .stFormSubmitButton button, .pr-button {
+  min-height: 3.5rem; border-radius: var(--pr-radius); font-size: 1.0625rem; font-weight: 600;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+.stButton button [data-testid="stMarkdownContainer"], .stDownloadButton button [data-testid="stMarkdownContainer"],
+.stFormSubmitButton button [data-testid="stMarkdownContainer"], .stButton button p, .stDownloadButton button p, .stFormSubmitButton button p {
+  font-size: inherit !important; font-weight: inherit;
+}
+button[data-testid*="primary"], button[kind^="primary"] {
+  background: var(--pr-green) !important; border-color: var(--pr-green) !important; color: var(--pr-on-green) !important;
+}
+button[data-testid*="primary"]:hover, button[kind^="primary"]:hover {
+  background: var(--pr-green-hover) !important; border-color: var(--pr-green-hover) !important;
+}
+button:focus-visible, [data-testid="stFileUploaderDropzone"]:focus-within:has(:focus-visible) {
+  outline: 3px solid var(--pr-green) !important; outline-offset: 3px !important; box-shadow: none !important;
+}
+
+/* Upload */
+[data-testid="stFileUploaderDropzone"] {
+  position: relative; display: flex; flex-direction: column; align-items: center !important; justify-content: center;
+  gap: 0.5rem; min-height: 19rem; padding: 2rem 1.25rem; cursor: pointer; text-align: center;
+  background: var(--pr-surface); border: 2px dashed var(--pr-line-strong); border-radius: var(--pr-radius);
+  box-shadow: var(--pr-shadow); transition: background-color 200ms ease, border-color 200ms ease;
+}
+[data-testid="stFileUploaderDropzone"]:hover { background: var(--pr-surface-hover); border-color: var(--pr-green); }
+
+.st-key-upload [data-testid="stFileUploaderDropzone"]::before { width: 3rem; height: 3rem; background: var(--pr-green); transition: transform 200ms ease; }
+.st-key-upload [data-testid="stFileUploaderDropzone"]:hover::before { transform: translateY(-4px); }
+.st-key-upload [data-testid="stFileUploaderDropzone"]::after {
+  content: "Drag your document here, or choose a file"; order: 1; max-width: 20rem;
+  font-size: 1.25rem; font-weight: 600; line-height: 1.4; margin: 0.5rem 0 0.75rem; text-wrap: balance;
+}
+[data-testid="stFileUploaderDropzone"] > span { order: 2; }
+[data-testid="stFileUploaderDropzone"] [data-testid="stBaseButton-secondary"] {
+  min-height: 3.5rem; min-width: 12rem; font-size: 1.0625rem; font-weight: 600;
+  background: var(--pr-green); border-color: var(--pr-green); color: var(--pr-on-green);
+}
+[data-testid="stFileUploaderDropzone"] [data-testid="stBaseButton-secondary"]:hover { background: var(--pr-green-hover); border-color: var(--pr-green-hover); color: var(--pr-on-green); }
+[data-testid="stFileUploaderDropzone"] button [data-testid="stMarkdownContainer"], [data-testid="stFileUploaderDropzone"] button p { font-size: inherit !important; font-weight: inherit; }
+[data-testid="stFileUploaderDropzone"] [data-testid="stBaseButton-secondary"] span:has(> [data-testid="stIconMaterial"]) { display: none; }
+[data-testid="stFileUploaderDropzoneInstructions"] { order: 3; flex: none; height: auto; margin: 0.5rem 0 0; }
+[data-testid="stFileUploaderDropzoneInstructions"] > * { display: none; }
+[data-testid="stFileUploaderDropzoneInstructions"]::after { content: var(--pr-upload-hint); font-size: 1rem; color: var(--pr-muted); text-align: center; text-wrap: balance; }
+
+/* A file the browser rejects (wrong type or too large): say what to do, in the upload area itself. */
+.st-key-upload [data-testid="stFileUploaderDropzone"]:has([data-testid="stFileChipIconError"])::after {
+  content: "This file cannot be used. Choose a " var(--pr-upload-hint) "."; color: var(--pr-error); font-size: 1.125rem; order: 0;
+}
+.st-key-upload [data-testid="stFileUploaderDropzone"]:has([data-testid="stFileChipIconError"]) [data-testid="stFileChips"] { flex-direction: column; align-items: center; gap: 1rem; }
+.st-key-upload [data-testid="stFileUploaderDropzone"]:has([data-testid="stFileChipIconError"]) [data-testid="stBaseButton-borderlessIcon"] {
+  width: auto; min-height: 3.5rem; padding: 0 1.5rem; background: var(--pr-green); color: var(--pr-on-green); border-radius: var(--pr-radius);
+}
+.st-key-upload [data-testid="stFileUploaderDropzone"]:has([data-testid="stFileChipIconError"]) [data-testid="stBaseButton-borderlessIcon"] > * { display: none; }
+.st-key-upload [data-testid="stFileUploaderDropzone"]:has([data-testid="stFileChipIconError"]) [data-testid="stBaseButton-borderlessIcon"]::after { content: "Choose another file"; font-size: 1.0625rem; font-weight: 600; }
+
+/* AI action cards */
+.st-key-action_grid { display: grid !important; grid-template-columns: 1fr; gap: 1rem !important; }
+.st-key-action_grid > * { width: 100% !important; }
+.st-key-action_grid .stButton, .st-key-action_grid .stButton > div { width: 100%; height: 100%; }
+.st-key-action_grid button {
+  display: grid; grid-template-columns: 2rem 1fr; column-gap: 1.125rem; align-items: center; justify-content: stretch;
+  width: 100%; height: 100%; padding: 1.375rem; text-align: left; white-space: normal;
+  background: var(--pr-surface); border: 1px solid var(--pr-line); box-shadow: var(--pr-shadow);
+}
+.st-key-action_grid button::before { width: 2rem; height: 2rem; background: var(--pr-green); }
+.st-key-action_grid button:hover { background: var(--pr-surface-hover); border-color: var(--pr-green); transform: translateY(-3px); }
+.st-key-action_grid button:active { transform: none; }
+.st-key-action_grid button > *, .st-key-action_grid button [data-testid="stMarkdownContainer"] { justify-content: flex-start; text-align: left; width: 100%; }
+.st-key-action_grid button p { font-size: 1rem !important; line-height: 1.5; font-weight: 400; color: var(--pr-muted); white-space: normal; }
+.st-key-action_grid button strong { display: block; font-size: 1.25rem; font-weight: 600; color: var(--pr-text); margin-bottom: 0.125rem; }
+
+/* AI response */
+.pr-response { display: grid; gap: 2rem; }
+.pr-response h2 { font-size: 1.25rem; font-weight: 650; letter-spacing: -0.01em; margin: 0 0 0.625rem; padding: 0; color: var(--pr-green); }
+.pr-response p, .pr-response li { font-size: 1.0625rem; line-height: 1.65; overflow-wrap: anywhere; }
+.pr-response p { margin: 0; white-space: pre-line; }
+.pr-response ul, .pr-response ol { margin: 0; padding-inline-start: 1.375rem; }
+.pr-response li { margin: 0 0 0.5rem; padding-inline-start: 0.25rem; }
+.pr-response li::marker { color: var(--pr-green); }
+.st-key-loading { min-height: 14rem; align-items: center; justify-content: center; }
+.st-key-loading > * { width: auto !important; }
+.st-key-loading [data-testid="stSpinner"] { font-size: 1.125rem; }
+
+.st-key-response_buttons { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 0.75rem !important; }
+.st-key-response_buttons > * { width: 100% !important; min-width: 0; }
+.st-key-response_buttons > .st-key-new_analysis { grid-column: 1 / -1; }
+.st-key-response_buttons button { width: 100%; padding-inline: 0.5rem; }
+.pr-button {
+  display: inline-flex; align-items: center; justify-content: center; width: 100%; cursor: pointer; font-family: inherit;
+  background: transparent; color: var(--pr-text); border: 1px solid var(--pr-line);
+}
+.st-key-response_buttons button:not([kind="primary"]) { background: var(--pr-surface); }
+.st-key-response_buttons button:not([kind="primary"]):hover { background: var(--pr-surface-hover); border-color: var(--pr-green); color: var(--pr-text); }
+.st-key-response_buttons button > div { flex: 0 1 auto; width: auto; }
+.st-key-response_buttons button::before { width: 1.25rem; height: 1.25rem; margin-inline-end: 0.5rem; background: currentColor; }
+
+.st-key-action_grid button::before, .st-key-response_buttons button::before, .st-key-upload [data-testid="stFileUploaderDropzone"]::before, .pr-file-icon {
+  content: ""; flex: none; -webkit-mask: var(--pr-icon) center / contain no-repeat; mask: var(--pr-icon) center / contain no-repeat;
+}
+
+/* Text fields and dialogs */
+[data-testid="stDialog"] { background: rgb(3 14 10 / 0.72); }
+[data-testid="stDialog"] div:has(> [role="dialog"]), [data-testid="stDialog"] [role="dialog"] { border-radius: var(--pr-radius); }
+[data-testid="stDialog"] [role="dialog"] { background: var(--pr-surface); border: 1px solid var(--pr-line); }
+[data-testid="stSelectbox"] [data-baseweb="select"] > div, [data-testid="stSelectbox"] [role="group"] { min-height: 3.5rem; align-items: center; }
+[data-testid="stForm"] { border: 0; padding: 0; }
+[data-testid="stWidgetLabel"] p { font-size: 1.0625rem; }
+
+@media (min-width: 40rem) {
+  [data-testid="stMainBlockContainer"] { padding-top: 3.5rem; }
+  .pr-details { grid-template-columns: repeat(4, auto); justify-content: space-between; }
+  .st-key-action_grid { grid-template-columns: 1fr 1fr; }
+  .st-key-action_grid button { align-items: start; padding: 1.75rem 1.5rem; }
+  .st-key-response_buttons { grid-template-columns: repeat(3, 1fr) 1.35fr; }
+  .st-key-response_buttons > .st-key-new_analysis { grid-column: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { transition-duration: 0.01ms !important; }
+  .st-key-action_grid button:hover { transform: none; }
+}
